@@ -1,0 +1,26 @@
+prompt,expected_route,expected_cache_behavior,notes
+"What is the capital of Japan?",standard,miss,baseline factual question
+"What's the capital city of Japan?",standard,hit,paraphrase of above should match
+"Who wrote the novel Pride and Prejudice?",standard,miss,baseline factual question
+"Who is the author of Pride and Prejudice?",standard,hit,paraphrase of above should match
+"What year did World War II end?",standard,miss,baseline factual question
+"Which planet is known as the Red Planet?",standard,miss,baseline factual question
+"What is the common nickname given to Mars?",standard,hit,paraphrase of above should match
+"What is the largest ocean on Earth?",standard,miss,baseline factual question
+"Which ocean covers the greatest surface area?",standard,hit,paraphrase of above should match
+"Who painted the famous masterpiece the Mona Lisa?",standard,miss,baseline factual question
+"Which Renaissance artist is responsible for painting the Mona Lisa?",standard,hit,paraphrase of above should match
+"What is the official currency used in the United Kingdom?",standard,miss,baseline factual question
+"Which unit of money do people use in the UK?",standard,hit,paraphrase of above should match
+"What is the fastest land animal in the world?",standard,miss,baseline factual question
+"Which land creature can reach the highest speed when running?",standard,hit,paraphrase of above should match
+"What is the chemical symbol for gold on the periodic table?",standard,miss,baseline factual question
+"Which two-letter symbol represents gold in chemistry?",standard,hit,paraphrase of above should match
+"What is the tallest mountain in the world above sea level?",standard,miss,baseline factual question
+"Which mountain holds the title for the highest elevation on Earth?",standard,hit,paraphrase of above should match
+"Who is credited with inventing the practical incandescent light bulb?",standard,miss,baseline factual question
+"Which inventor patented the first commercially viable electric light bulb?",standard,hit,paraphrase of above should match
+"What is the largest continent on Earth by land area?",standard,miss,baseline factual question
+"Which continent ranks first in total land size?",standard,hit,paraphrase of above should match
+"How many bones are there in the adult human body?",standard,miss,baseline factual question
+"What is the total count of bones in an adult human skeleton?",standard,hit,paraphrase of above should match
