@@ -33,4 +33,4 @@ def run_benchmark(input_path, output_path):
     print(f"\nDone. Results saved to {output_path}")
 
 if __name__ == "__main__":
-    run_benchmark("eval/eval_dataset.csv", "eval/results_run2.csv")
+    run_benchmark("eval/eval_dataset.csv", "eval/results_run3_final.csv")
