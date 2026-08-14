@@ -34,4 +34,5 @@ async def chat(request: ChatRequest):
         "model_used": result["model_used"],
         "prompt_tokens": result["prompt_tokens"],
         "completion_tokens": result["completion_tokens"],
+        "best_similarity": similarity,
     }

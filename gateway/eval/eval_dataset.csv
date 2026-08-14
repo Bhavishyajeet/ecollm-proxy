@@ -1,5 +1,4 @@
-prompt,expected_route,expected_cache_behavior,actual_route,actual_cache_behavior,notes
-"What is the capital of Japan?",standard,miss,baseline factual question
+prompt,expected_route,expected_cache_behavior,actual_route,actual_cache_behavior,similarity,notes"What is the capital of Japan?",standard,miss,baseline factual question
 "What's the capital city of Japan?",standard,hit,paraphrase of above should match
 "Who wrote the novel Pride and Prejudice?",standard,miss,baseline factual question
 "Who is the author of Pride and Prejudice?",standard,hit,paraphrase of above should match
