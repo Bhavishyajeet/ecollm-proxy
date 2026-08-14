@@ -127,7 +127,9 @@ def voice_wake_word_thread():
             r.adjust_for_ambient_noise(source, duration=0.5)
             try:
                 audio = r.listen(source, timeout=5, phrase_time_limit=3)
+                print("[Voice Thread Debug]: Audio captured, attempting recognition...")
                 raw_speech = r.recognize_google(audio, language='en-in').lower()
+                print(f"[Voice Thread Debug]: Recognized as: '{raw_speech}'")
                 
                 # Check if your name was stated in the recorded audio frame
                 if WAKE_WORD in raw_speech:
@@ -138,8 +140,8 @@ def voice_wake_word_thread():
                     actual_command = takeCommand()
                     if actual_command != "none":
                         command_queue.put(actual_command)
-            except Exception:
-                # Silently loop through errors/timeout to keep CPU usage low while sitting idle
+            except Exception as e:
+                print(f"[Voice Thread Debug]: {type(e).__name__}: {e}")
                 continue
 if __name__ == "__main__":
     wishMe()
