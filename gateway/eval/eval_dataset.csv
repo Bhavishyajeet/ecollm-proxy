@@ -1,4 +1,4 @@
-prompt,expected_route,expected_cache_behavior,notes
+prompt,expected_route,expected_cache_behavior,actual_route,actual_cache_behavior,notes
 "What is the capital of Japan?",standard,miss,baseline factual question
 "What's the capital city of Japan?",standard,hit,paraphrase of above should match
 "Who wrote the novel Pride and Prejudice?",standard,miss,baseline factual question
@@ -24,3 +24,27 @@ prompt,expected_route,expected_cache_behavior,notes
 "Which continent ranks first in total land size?",standard,hit,paraphrase of above should match
 "How many bones are there in the adult human body?",standard,miss,baseline factual question
 "What is the total count of bones in an adult human skeleton?",standard,hit,paraphrase of above should match
+
+"Explain how the Merge Sort divide-and-conquer algorithm works, walk through an example array, and provide an optimized Python implementation.",heavy,miss,,,algorithm explanation with code
+"Walk through how the Quick Sort algorithm chooses a pivot, partitions an array, and write out the recursive partitioning function.",heavy,miss,,,algorithm explanation with code
+"Break down how Dijkstra's shortest path algorithm works using a weighted graph example and write a clean implementation using a priority queue.",heavy,miss,,,algorithm explanation with code
+"Write a program to reverse a singly linked list iteratively and recursively, and explain how the pointer links change at each step.",heavy,miss,,,linked list manipulation with code
+"Implement a stack using two queues and trace the push and pop operations with a step-by-step example.",heavy,miss,,,data structure implementation with code
+"Check if a given string of parentheses like open paren close paren is balanced using a stack data structure.",heavy,miss,,,stack-based algorithm
+"Write a function to detect a cycle in a linked list using Floyd's Tortoise and Hare two-pointer algorithm.",heavy,miss,,,algorithm explanation with code
+"Find the middle element of a linked list in a single pass using the fast and slow pointer technique.",heavy,miss,,,algorithm explanation with code
+
+"Who painted the Mona Lisa?",standard,miss,,,baseline factual question
+"Who is portrayed in the Mona Lisa?",standard,miss,,,similar wording but different fact - tests false positive risk
+"What is the boiling point of water?",standard,miss,,,baseline factual question
+"What is the freezing point of water?",standard,miss,,,similar wording but different fact - tests false positive risk
+"When did World War II end?",standard,miss,,,baseline factual question
+"When did World War I end?",standard,miss,,,similar wording but different fact - tests false positive risk
+"What is the speed of light in a vacuum?",standard,miss,,,baseline factual question
+"What is the speed of sound in air?",standard,miss,,,similar wording but different fact - tests false positive risk
+"What is the chemical formula for water?",standard,miss,,,baseline factual question
+"What is the chemical formula for hydrogen peroxide?",standard,miss,,,similar wording but different fact - tests false positive risk
+"What is the distance from the Earth to the Sun?",standard,miss,,,baseline factual question
+"What is the distance from the Earth to the Moon?",standard,miss,,,similar wording but different fact - tests false positive risk
+"What is the capital of Australia?",standard,miss,,,common misconception trap - Canberra not Sydney
+"What is the largest city in Australia?",standard,miss,,,similar wording different correct answer - Sydney
