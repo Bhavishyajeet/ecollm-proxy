@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from app.cache import check_cache, store_in_cache
 from app.llm_client import ask_groq
 from app.router import needs_heavy_model
-
+from fastapi.staticfiles import StaticFiles
 stats = {
     "total_requests": 0,
     "cache_hits": 0,
@@ -13,7 +13,7 @@ stats = {
     "standard_routed": 0,
 }
 app = FastAPI()
-
+app.mount("/ui", StaticFiles(directory="static", html=True), name="ui")
 
 class ChatRequest(BaseModel):
     prompt: str
