@@ -11,7 +11,7 @@ EcoLLM-Proxy sits between a client and an LLM provider (Groq, free tier). Before
 
 The same gateway serves three different front doors:
 - **Bhavishya** — a rule-based Python desktop assistant (voice + text) that forwards any command it doesn't recognize to EcoLLM-Proxy instead of failing.
-- **A web UI** (`/ui`) — a zero-install browser page anyone can open on any device, with voice input/output built on the browser's native Web Speech API (no Python, no PyAudio). Styled around an Indian railway reservation counter: every answer comes back as a stamped "ticket" showing which line it was routed on.
+- **A web UI** (`/ui`) — a zero-install browser page with voice input/output built on the browser's native Web Speech API (no Python, no PyAudio). Styled around an Indian railway reservation counter: every answer comes back as a stamped "ticket" showing which line it was routed on.
 - **A live dashboard** (`dashboard.py`, Streamlit) — real-time gateway metrics plus historical benchmark visualization.
 
 ## Architecture
@@ -106,19 +106,25 @@ streamlit run dashboard.py
 ```
 Opens at `http://localhost:8501`. Top section shows live counters from `/stats`; bottom section visualizes the most recent benchmark run.
 
-## Deployment
+## Sharing this project with others
 
-The gateway is deployable for free on Render:
-- **Root Directory**: `gateway`
-- **Build Command**: `pip install -r requirements.txt`
-- **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- **Environment Variable**: `GROQ_API_KEY` set in Render's dashboard, never committed to the repo
+There is currently **no live, publicly hosted deployment** of this project — see "Deployment status" below for why. To use or review it, the working path is:
 
-Once deployed, the web UI and API are reachable at a single public URL — no cloning, no local setup, works from any device with a browser. Two honest free-tier limitations worth knowing:
-- The service sleeps after ~15 minutes of no traffic; the first request after idle takes 30-60 seconds to wake it back up.
-- Storage is ephemeral, so the semantic cache resets on every restart/redeploy — persistence would need a paid tier in a real deployment.
+```bash
+git clone https://github.com/Bhavishyajeet/ecollm-proxy.git
+cd ecollm-proxy
+```
+Then follow the Setup steps above. Each collaborator needs their own free Groq API key in their own local `.env` — never share a real key directly.
 
-The **assistant** cannot be deployed the same way — it needs direct access to a real microphone and speakers, so it stays a locally-run desktop program regardless of where the gateway itself lives.
+## Deployment status: attempted, not currently live
+
+A free-tier deployment to Render was attempted and is documented here rather than hidden, in keeping with this project's practice of recording real engineering findings rather than just successes.
+
+**What happened:** the build itself succeeded after fixing a dependency conflict (see incident #7 below), but the running application exceeded Render's free-tier memory limit (512MB) and was killed at runtime — `torch`, `sentence-transformers`, and `chromadb` loading together genuinely need more headroom than the free tier provides.
+
+**Why this wasn't pushed through immediately:** three real options exist to fix it — swap to a lighter, non-PyTorch embedding approach (e.g. ONNX-based) to cut memory footprint; deploy a trimmed-down service exposing only `/chat` and `/ui` without the heavier dashboard-adjacent dependencies; or upgrade to a paid tier. Each is a legitimate fix, none was rushed through under time pressure, since a documented, understood limitation is more defensible than a live demo that could crash mid-pitch.
+
+**Current state:** the project runs correctly and fully-featured locally, and is shared via GitHub clone rather than a public URL. This is treated as an open item, not a hidden gap.
 
 ## Security note
 
@@ -139,6 +145,10 @@ Documented here deliberately — these are genuine engineering findings, not jus
 **5. A CSV data-corruption incident, recovered via git history.** A batch-fix script (meant to correct an inconsistent column count in `eval_dataset.csv`, the result of extending the schema partway through the project) had a bug that silently dropped 22 of 47 rows instead of fixing them. Caught immediately by checking the row count after running it. Recovered fully using `git restore`, since the file had been committed in its correct state just before the script ran. **Lesson:** committing frequently, even mid-task, turns "did I just destroy my data" into a non-event — this is the practical argument for small, frequent commits, not just a best-practice platitude.
 
 **6. Rate limit testing via manual browser clicks was unreliable.** An informal test (clicking the UI rapidly) suggested the rate limiter wasn't working, showing more successful requests than the configured limit. A controlled script sending 15 distinct prompts back-to-back showed the limiter working exactly as configured (10 succeeded, 5 correctly rejected with `429`). **Lesson:** manual, human-paced testing is a poor way to verify time-window-based logic — the timing is too inconsistent to trust; a scripted test removes that variable.
+
+**7. A `pip freeze`-generated requirements.txt pinned an incompatible version, breaking a clean-environment build.** `requirements.txt` pinned `websockets==17.0.1` directly, which conflicted with `streamlit`'s own dependency constraint (`websockets<17`). This didn't surface locally, where pip's resolver had already settled on a working combination from incremental installs, but broke immediately on Render's fresh-environment build. Fixed by removing the manual pin and letting pip resolve a compatible version. **Lesson:** `pip freeze` captures what happened to work in one evolving local environment, not necessarily a minimal, conflict-free set of true requirements — worth testing installs in a genuinely clean environment before assuming `requirements.txt` is portable.
+
+**8. Free-tier hosting memory limit hit at runtime, not build time.** The Render deployment's build succeeded, but the running service was killed for exceeding the free tier's 512MB memory cap once `torch`, `sentence-transformers`, and `chromadb` all loaded together. **Lesson:** a successful build is not the same as a successful deploy — memory-heavy ML dependencies need their runtime footprint checked against the actual hosting tier's limits, not just confirmed installable.
 
 ## Benchmark methodology and results
 
@@ -177,11 +187,11 @@ Two rows in later categories (e.g. "Who painted the Mona Lisa?" and "When did Wo
 - [x] Live `/stats` endpoint and Streamlit dashboard
 - [x] End-user web UI with browser-based voice input/output
 - [x] Rate limiting on `/chat`
-- [x] Free-tier deployment (Render)
+- [ ] Free-tier live deployment — attempted, blocked on a real memory-limit finding (see Deployment status above)
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Secondary cache-validation signal to address the threshold-overlap finding above
 - [ ] Per-client authentication for production-grade abuse protection (beyond per-IP rate limiting)
 
 ## Notes on cost claims
 
-This project runs entirely on free tiers (Groq free tier, local ChromaDB, local embeddings, Render free tier). Any "$ saved" figures are a **simulated** comparison against public GPT-4o pricing for illustrative purposes — clearly distinct from a real production cost saving, and described as such throughout.
+This project runs entirely on free tiers (Groq free tier, local ChromaDB, local embeddings). Any "$ saved" figures are a **simulated** comparison against public GPT-4o pricing for illustrative purposes — clearly distinct from a real production cost saving, and described as such throughout.
