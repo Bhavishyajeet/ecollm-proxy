@@ -1,27 +1,34 @@
 # EcoLLM-Proxy
 
-An intelligent token-compression and cost-optimization AI gateway, integrated with a rule-based desktop voice assistant ("Bhavishya") and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
+An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
 ## What this is
 
-EcoLLM-Proxy sits between a client (a chatbot, an app, a voice assistant) and an LLM provider (Groq, free tier). Before any query reaches the LLM, it passes through two cost-saving layers:
+EcoLLM-Proxy sits between a client and an LLM provider (Groq, free tier). Before any query reaches the LLM, it passes through two cost-saving layers:
 
 1. **Semantic cache** — a local ChromaDB vector store checks whether a semantically similar question has been answered before. If so, the cached answer is returned instantly, with zero LLM cost.
 2. **Tiered routing** — on a cache miss, a lightweight heuristic decides whether the query needs a stronger reasoning model (code, math, long/complex prompts) or a standard one, and routes accordingly.
 
-The gateway is integrated into a real client — **Bhavishya**, a rule-based Python desktop assistant (voice + text) that forwards any command it doesn't recognize to EcoLLM-Proxy instead of failing — and exposes live usage stats through a **Streamlit dashboard**.
+The same gateway serves three different front doors:
+- **Bhavishya** — a rule-based Python desktop assistant (voice + text) that forwards any command it doesn't recognize to EcoLLM-Proxy instead of failing.
+- **A web UI** (`/ui`) — a zero-install browser page anyone can open on any device, with voice input/output built on the browser's native Web Speech API (no Python, no PyAudio). Styled around an Indian railway reservation counter: every answer comes back as a stamped "ticket" showing which line it was routed on.
+- **A live dashboard** (`dashboard.py`, Streamlit) — real-time gateway metrics plus historical benchmark visualization.
 
 ## Architecture
 
 ```
 User (voice or text)
         │
-        ▼
-Bhavishya assistant (rule matcher)
+        ├─► Bhavishya assistant (desktop, rule matcher)
+        │         │
+        │         ├─► Known command → handled instantly, no network call
+        │         └─► No match → forwarded to /chat
         │
-        ├─► Known command → handled instantly, no network call at all
-        │
-        └─► No match → forwarded to EcoLLM-Proxy /chat
+        └─► Web UI (/ui, browser voice via Web Speech API)
+                  │
+                  └─► forwarded to /chat
+                              │
+                              ├─► Rate limit check (10 requests/minute per IP)
                               │
                               ├─► Semantic cache check (ChromaDB + all-MiniLM-L6-v2, cosine similarity)
                               │     ├─► similarity ≥ 0.90 → return cached answer (near-zero latency, zero cost)
@@ -40,11 +47,13 @@ Bhavishya assistant (rule matcher)
 ecollm-proxy/
 ├── gateway/                  # FastAPI cost-optimization gateway
 │   ├── app/
-│   │   ├── main.py           # /chat and /stats endpoints, ties everything together
+│   │   ├── main.py           # /chat, /stats, /ui — ties everything together, rate limiting
 │   │   ├── embeddings.py     # sentence-transformers wrapper (all-MiniLM-L6-v2)
 │   │   ├── cache.py          # ChromaDB semantic cache (cosine similarity)
 │   │   ├── llm_client.py     # Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
+│   ├── static/
+│   │   └── index.html        # end-user web UI, browser voice input/output
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
 │   ├── eval/
 │   │   ├── eval_dataset.csv  # 47 hand-written prompts across 3 categories
@@ -77,6 +86,8 @@ cp .env.example .env              # paste your Groq key
 uvicorn app.main:app --reload
 ```
 
+**Web UI:** with the gateway running, visit `http://127.0.0.1:8000/ui`. Voice input/output uses the browser's Web Speech API — works in Chrome and Chromium-based browsers; the mic button disables itself gracefully on unsupported browsers (e.g. Firefox).
+
 **Assistant** (in a second terminal):
 ```bash
 cd assistant
@@ -85,7 +96,6 @@ source venv/Scripts/activate
 pip install -r requirements.txt
 python bhavishya.py
 ```
-
 Say the wake word or type a command. Anything Bhavishya doesn't recognize is forwarded to the gateway automatically.
 
 **Dashboard** (in a third terminal, gateway must already be running):
@@ -94,7 +104,25 @@ cd gateway
 source venv/Scripts/activate
 streamlit run dashboard.py
 ```
-Opens at `http://localhost:8501`. Top section shows live counters pulled from the gateway's `/stats` endpoint (total requests, cache hits, hit rate, heavy-tier routes); if the gateway isn't running, this section shows a clear warning instead of crashing. Bottom section visualizes the most recent benchmark run (routing breakdown, similarity-score distribution, raw results table).
+Opens at `http://localhost:8501`. Top section shows live counters from `/stats`; bottom section visualizes the most recent benchmark run.
+
+## Deployment
+
+The gateway is deployable for free on Render:
+- **Root Directory**: `gateway`
+- **Build Command**: `pip install -r requirements.txt`
+- **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Environment Variable**: `GROQ_API_KEY` set in Render's dashboard, never committed to the repo
+
+Once deployed, the web UI and API are reachable at a single public URL — no cloning, no local setup, works from any device with a browser. Two honest free-tier limitations worth knowing:
+- The service sleeps after ~15 minutes of no traffic; the first request after idle takes 30-60 seconds to wake it back up.
+- Storage is ephemeral, so the semantic cache resets on every restart/redeploy — persistence would need a paid tier in a real deployment.
+
+The **assistant** cannot be deployed the same way — it needs direct access to a real microphone and speakers, so it stays a locally-run desktop program regardless of where the gateway itself lives.
+
+## Security note
+
+`/chat` is rate-limited to 10 requests/minute per IP address (via `slowapi`), which prevents the worst-case abuse (a script spamming thousands of requests against the free Groq quota). This is a lightweight, honest safeguard, not full production security — it doesn't stop sustained abuse from a single IP staying just under the limit, or many different IPs each requesting independently. A real production deployment of this pattern (e.g. the CPGRAMS/citizen-grievance-chatbot use case this project is pitched around) would need proper per-client authentication and quota management, not per-IP throttling alone. The cache is also currently shared across all visitors rather than partitioned per user/session — worth a design note for any sensitive-query use case.
 
 ## Real issues hit and fixed during development
 
@@ -109,6 +137,8 @@ Documented here deliberately — these are genuine engineering findings, not jus
 **4. Stats counter placed after an early return.** The first version of the `/stats` tracking incremented `total_requests` after the cache-hit branch's early `return`, meaning hits were never counted toward the total — silently breaking the hit-rate calculation. Caught by manually verifying `total_requests == cache_hits + cache_misses` after a live test, not by any automated check. **Lesson:** counters that live alongside early-return branches need the increment placed before any branching, and are worth a manual arithmetic sanity check rather than trusting the code "looks right."
 
 **5. A CSV data-corruption incident, recovered via git history.** A batch-fix script (meant to correct an inconsistent column count in `eval_dataset.csv`, the result of extending the schema partway through the project) had a bug that silently dropped 22 of 47 rows instead of fixing them. Caught immediately by checking the row count after running it. Recovered fully using `git restore`, since the file had been committed in its correct state just before the script ran. **Lesson:** committing frequently, even mid-task, turns "did I just destroy my data" into a non-event — this is the practical argument for small, frequent commits, not just a best-practice platitude.
+
+**6. Rate limit testing via manual browser clicks was unreliable.** An informal test (clicking the UI rapidly) suggested the rate limiter wasn't working, showing more successful requests than the configured limit. A controlled script sending 15 distinct prompts back-to-back showed the limiter working exactly as configured (10 succeeded, 5 correctly rejected with `429`). **Lesson:** manual, human-paced testing is a poor way to verify time-window-based logic — the timing is too inconsistent to trust; a scripted test removes that variable.
 
 ## Benchmark methodology and results
 
@@ -144,10 +174,14 @@ Two rows in later categories (e.g. "Who painted the Mona Lisa?" and "When did Wo
 - [x] Real Groq integration, verified live
 - [x] Rule-based assistant integration (voice + text fallback)
 - [x] Hand-written eval dataset with a genuine methodological finding
-- [x] Live `/stats` endpoint and Streamlit dashboard (live gateway stats + historical benchmark visualization)
+- [x] Live `/stats` endpoint and Streamlit dashboard
+- [x] End-user web UI with browser-based voice input/output
+- [x] Rate limiting on `/chat`
+- [x] Free-tier deployment (Render)
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Secondary cache-validation signal to address the threshold-overlap finding above
+- [ ] Per-client authentication for production-grade abuse protection (beyond per-IP rate limiting)
 
 ## Notes on cost claims
 
-This project runs entirely on free tiers (Groq free tier, local ChromaDB, local embeddings). Any "$ saved" figures are a **simulated** comparison against public GPT-4o pricing for illustrative purposes — clearly distinct from a real production cost saving, and described as such throughout.
+This project runs entirely on free tiers (Groq free tier, local ChromaDB, local embeddings, Render free tier). Any "$ saved" figures are a **simulated** comparison against public GPT-4o pricing for illustrative purposes — clearly distinct from a real production cost saving, and described as such throughout.
