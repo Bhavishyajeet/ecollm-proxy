@@ -15,7 +15,16 @@ stats = {
     "cache_misses": 0,
     "heavy_routed": 0,
     "standard_routed": 0,
+    "total_tokens_saved": 0,
+    "total_rupees_saved": 0.0,
 }
+
+SIM_COST_PER_1K_INPUT_USD = 0.0025
+SIM_COST_PER_1K_OUTPUT_USD = 0.01
+USD_TO_INR = 83
+
+ASSUMED_COMPLETION_TOKENS = 150
+
 app = FastAPI()
 limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
@@ -35,10 +44,24 @@ async def chat(request: Request, chat_request: ChatRequest):
 
     if is_hit:
         stats["cache_hits"] += 1
+
+        prompt_tokens_est = round(len(chat_request.prompt.split()) * 1.3)
+        tokens_saved = prompt_tokens_est + ASSUMED_COMPLETION_TOKENS
+        dollars_saved = (
+            (prompt_tokens_est / 1000) * SIM_COST_PER_1K_INPUT_USD
+            + (ASSUMED_COMPLETION_TOKENS / 1000) * SIM_COST_PER_1K_OUTPUT_USD
+        )
+        rupees_saved = dollars_saved * USD_TO_INR
+
+        stats["total_tokens_saved"] += tokens_saved
+        stats["total_rupees_saved"] += rupees_saved
+
         return {
             "answer": cached_answer,
             "source": "cache",
             "similarity": similarity,
+            "tokens_saved": tokens_saved,
+            "rupees_saved": round(rupees_saved, 4),
         }
 
     use_heavy = needs_heavy_model(chat_request.prompt)
@@ -62,4 +85,8 @@ async def chat(request: Request, chat_request: ChatRequest):
 async def get_stats():
     total = stats["total_requests"]
     hit_rate = (stats["cache_hits"] / total * 100) if total > 0 else 0
-    return {**stats, "cache_hit_rate_percent": round(hit_rate, 1)}
+    return {
+        **stats,
+        "cache_hit_rate_percent": round(hit_rate, 1),
+        "total_rupees_saved": round(stats["total_rupees_saved"], 2),
+    }
