@@ -1,3 +1,4 @@
+import re
 import time
 import uuid
 import chromadb
@@ -11,15 +12,24 @@ _collection = _client.get_or_create_collection(
 )
 
 SIMILARITY_THRESHOLD = 0.90
+CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, will be tuned to match the actual SIH PS once confirmed
 
-# How long a cached answer is trusted before being treated as stale (seconds).
-CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, will be tuned to match the actual SIH PS once confirmed# regardless of similarity or freshness - these signal the answer is
-# inherently time-sensitive and must never be served stale.
 TIME_SENSITIVE_KEYWORDS = [
     "today", "now", "current", "currently", "right now",
     "wait time", "queue", "status", "deadline", "due date",
     "live", "latest", "this week", "token number",
 ]
+
+# Matches ID-like tokens: any sequence with 3+ digits, optionally mixed with
+# letters (covers passport numbers, application IDs, PNR-style codes, etc).
+# This is a deliberately simple, explainable heuristic - not full NER - same
+# design philosophy as the routing heuristic elsewhere in this project.
+_ENTITY_PATTERN = re.compile(r"\b[A-Za-z]*\d[\dA-Za-z]{2,}\b")
+
+
+def _extract_entities(text: str) -> set:
+    matches = _ENTITY_PATTERN.findall(text)
+    return {m.upper() for m in matches if sum(c.isdigit() for c in m) >= 3}
 
 
 def _is_time_sensitive(prompt: str) -> bool:
@@ -42,9 +52,18 @@ def check_cache(prompt: str):
 
     if similarity >= SIMILARITY_THRESHOLD:
         metadata = results["metadatas"][0][0]
+
+        # Entity-leak guard: if either the new prompt or the cached prompt
+        # contains an ID-like token, and they don't match exactly, this is
+        # NOT the same question - force a miss even though similarity is high.
+        incoming_entities = _extract_entities(prompt)
+        cached_entities = _extract_entities(metadata["prompt"])
+
+        if (incoming_entities or cached_entities) and incoming_entities != cached_entities:
+            return False, None, similarity
+
         cached_at = metadata.get("created_at", 0)
         age_seconds = time.time() - cached_at
-
         if age_seconds > CACHE_TTL_SECONDS:
             return False, None, similarity
 
