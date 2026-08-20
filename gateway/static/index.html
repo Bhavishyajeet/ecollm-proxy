@@ -422,6 +422,8 @@
       <div class="stat"><div class="num" id="stHitRate">—</div><div class="lbl">Answered from cache</div></div>
       <div class="stat"><div class="num" id="stHits">—</div><div class="lbl">Cache hits</div></div>
       <div class="stat"><div class="num" id="stHeavy">—</div><div class="lbl">Sent to express line</div></div>
+      <div class="stat"><div class="num" id="stTokensSaved">—</div><div class="lbl">Tokens saved</div></div>
+      <div class="stat"><div class="num" id="stRupeesSaved">—</div><div class="lbl">₹ saved (simulated)</div></div>
     </div>
     <div class="board-note">Figures reflect this server session and reset if the gateway restarts. This is a live technical readout, not a marketing number.</div>
   </div>
@@ -457,6 +459,8 @@
       document.getElementById('stHitRate').textContent = (d.cache_hit_rate_percent ?? 0) + '%';
       document.getElementById('stHits').textContent = d.cache_hits ?? 0;
       document.getElementById('stHeavy').textContent = d.heavy_routed ?? 0;
+      document.getElementById('stTokensSaved').textContent = d.total_tokens_saved ?? 0;
+      document.getElementById('stRupeesSaved').textContent = '₹' + (d.total_rupees_saved ?? 0);
     }catch(e){
       document.getElementById('gwStatus').textContent = 'offline';
     }
