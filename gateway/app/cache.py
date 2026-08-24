@@ -14,22 +14,56 @@ _collection = _client.get_or_create_collection(
 SIMILARITY_THRESHOLD = 0.90
 CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, will be tuned to match the actual SIH PS once confirmed
 
+# How many nearest candidates to inspect, not just the single closest one.
+# Needed because exact/near-duplicate prompts stored at different times can
+# tie on similarity - only checking the top-1 result risks always landing on
+# a stale duplicate while a valid, fresher duplicate sits right behind it.
+CANDIDATE_POOL_SIZE = 5
+
 TIME_SENSITIVE_KEYWORDS = [
     "today", "now", "current", "currently", "right now",
     "wait time", "queue", "status", "deadline", "due date",
     "live", "latest", "this week", "token number",
 ]
 
-# Matches ID-like tokens: any sequence with 3+ digits, optionally mixed with
-# letters (covers passport numbers, application IDs, PNR-style codes, etc).
-# This is a deliberately simple, explainable heuristic - not full NER - same
-# design philosophy as the routing heuristic elsewhere in this project.
 _ENTITY_PATTERN = re.compile(r"\b[A-Za-z]*\d[\dA-Za-z]{2,}\b")
+
+_COUNTRIES = {
+    "india", "pakistan", "china", "bangladesh", "nepal", "bhutan",
+    "sri lanka", "afghanistan", "myanmar", "usa", "america", "uk",
+    "britain", "france", "germany", "japan", "russia", "australia",
+    "canada", "brazil", "italy", "spain",
+}
+_INDIAN_STATES_UTS = {
+    "punjab", "haryana", "rajasthan", "gujarat", "maharashtra", "goa",
+    "karnataka", "kerala", "tamil nadu", "andhra pradesh", "telangana",
+    "odisha", "bihar", "jharkhand", "west bengal", "assam", "sikkim",
+    "uttar pradesh", "uttarakhand", "himachal pradesh", "delhi",
+    "chandigarh", "jammu", "kashmir", "ladakh", "manipur", "meghalaya",
+    "mizoram", "nagaland", "tripura", "arunachal pradesh", "chhattisgarh",
+    "madhya pradesh",
+}
+_CONFUSABLE_CATEGORIES = [_COUNTRIES, _INDIAN_STATES_UTS]
 
 
 def _extract_entities(text: str) -> set:
     matches = _ENTITY_PATTERN.findall(text)
     return {m.upper() for m in matches if sum(c.isdigit() for c in m) >= 3}
+
+
+def _extract_confusable_terms(text: str, category: set) -> set:
+    lowered = text.lower()
+    return {term for term in category if term in lowered}
+
+
+def _has_category_mismatch(prompt_a: str, prompt_b: str) -> bool:
+    for category in _CONFUSABLE_CATEGORIES:
+        terms_a = _extract_confusable_terms(prompt_a, category)
+        terms_b = _extract_confusable_terms(prompt_b, category)
+        if terms_a or terms_b:
+            if terms_a != terms_b:
+                return True
+    return False
 
 
 def _is_time_sensitive(prompt: str) -> bool:
@@ -45,31 +79,39 @@ def check_cache(prompt: str):
         return False, None, None
 
     vector = embed_text(prompt)
-    results = _collection.query(query_embeddings=[vector], n_results=1)
+    results = _collection.query(
+        query_embeddings=[vector],
+        n_results=min(CANDIDATE_POOL_SIZE, _collection.count()),
+    )
 
-    distance = results["distances"][0][0]
-    similarity = 1 - distance
+    distances = results["distances"][0]
+    metadatas = results["metadatas"][0]
+    best_similarity = 1 - distances[0] if distances else None
 
-    if similarity >= SIMILARITY_THRESHOLD:
-        metadata = results["metadatas"][0][0]
+    for distance, metadata in zip(distances, metadatas):
+        similarity = 1 - distance
 
-        # Entity-leak guard: if either the new prompt or the cached prompt
-        # contains an ID-like token, and they don't match exactly, this is
-        # NOT the same question - force a miss even though similarity is high.
+        if similarity < SIMILARITY_THRESHOLD:
+            break  # results are sorted by distance; nothing further will qualify
+
+        cached_prompt = metadata["prompt"]
+
         incoming_entities = _extract_entities(prompt)
-        cached_entities = _extract_entities(metadata["prompt"])
-
+        cached_entities = _extract_entities(cached_prompt)
         if (incoming_entities or cached_entities) and incoming_entities != cached_entities:
-            return False, None, similarity
+            continue
+
+        if _has_category_mismatch(prompt, cached_prompt):
+            continue
 
         cached_at = metadata.get("created_at", 0)
         age_seconds = time.time() - cached_at
         if age_seconds > CACHE_TTL_SECONDS:
-            return False, None, similarity
+            continue
 
         return True, metadata["answer"], similarity
 
-    return False, None, similarity
+    return False, None, best_similarity
 
 
 def store_in_cache(prompt: str, answer: str):
