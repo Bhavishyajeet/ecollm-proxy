@@ -89,3 +89,18 @@ def test_chat_returns_500_on_authentication_error(mocker):
     response = client.post("/chat", json={"prompt": "What is the capital of France?"})
 
     assert response.status_code == 500
+
+def test_chat_rejects_empty_prompt():
+    response = client.post("/chat", json={"prompt": ""})
+    assert response.status_code == 422
+
+
+def test_chat_rejects_whitespace_only_prompt():
+    response = client.post("/chat", json={"prompt": "     "})
+    assert response.status_code == 422
+
+
+def test_chat_rejects_oversized_prompt():
+    long_prompt = "a" * 2001
+    response = client.post("/chat", json={"prompt": long_prompt})
+    assert response.status_code == 422
