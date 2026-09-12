@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from fastapi import FastAPI, Request, HTTPException
 import groq
 from app.cache import check_cache, store_in_cache
@@ -33,8 +33,14 @@ app.mount("/ui", StaticFiles(directory="static", html=True), name="ui")
 
 
 class ChatRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(..., min_length=1, max_length=2000)
 
+    @field_validator("prompt")
+    @classmethod
+    def prompt_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Prompt cannot be empty or whitespace-only")
+        return value
 
 @app.post("/chat")
 @limiter.limit("10/minute")
