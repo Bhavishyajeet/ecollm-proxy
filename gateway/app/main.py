@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Request
 from pydantic import BaseModel
-
+from fastapi import FastAPI, Request, HTTPException
+import groq
 from app.cache import check_cache, store_in_cache
 from app.llm_client import ask_groq
 from app.router import needs_heavy_model
@@ -67,7 +67,20 @@ async def chat(request: Request, chat_request: ChatRequest):
     use_heavy = needs_heavy_model(chat_request.prompt)
     stats["cache_misses"] += 1
     stats["heavy_routed" if use_heavy else "standard_routed"] += 1
-    result = ask_groq(chat_request.prompt, use_heavy=use_heavy)
+    try:
+        result = ask_groq(chat_request.prompt, use_heavy=use_heavy)
+    except groq.RateLimitError:
+        raise HTTPException(status_code=429, detail="Groq API rate limit reached, please try again shortly")
+    except groq.APITimeoutError:
+        raise HTTPException(status_code=504, detail="Groq API request timed out")
+    except groq.APIConnectionError:
+        raise HTTPException(status_code=503, detail="Could not reach Groq API")
+    except groq.AuthenticationError:
+        raise HTTPException(status_code=500, detail="Server configuration error")
+    except groq.InternalServerError:
+        raise HTTPException(status_code=502, detail="Groq API internal server error")
+    except groq.GroqError:
+        raise HTTPException(status_code=500, detail="Unexpected error calling Groq API")
 
     store_in_cache(chat_request.prompt, result["answer"])
 
@@ -79,6 +92,7 @@ async def chat(request: Request, chat_request: ChatRequest):
         "completion_tokens": result["completion_tokens"],
         "best_similarity": similarity,
     }
+
 
 
 @app.get("/stats")
