@@ -28,6 +28,8 @@ User (voice or text)
                   │
                   └─► forwarded to /chat
                               │
+                              ├─► Input validation (reject empty/whitespace-only/oversized prompts)
+                              │
                               ├─► Rate limit check (10 requests/minute per IP)
                               │
                               ├─► Time-sensitive keyword check → bypass cache entirely if matched
@@ -43,7 +45,10 @@ User (voice or text)
                               └─► Routing heuristic (regex + length threshold)
                                     ├─► code/math/long → Groq openai/gpt-oss-120b ("heavy")
                                     └─► otherwise → Groq openai/gpt-oss-20b ("standard")
-                                    (answer stored back into cache either way, with a timestamp;
+                                    (Groq failures — rate limits, timeouts, connection errors,
+                                     auth errors — are caught and mapped to appropriate HTTP
+                                     status codes rather than crashing the request.
+                                     Answer stored back into cache either way, with a timestamp;
                                      every request updates live counters — including tokens and
                                      simulated ₹ saved — exposed at /stats)
 ```
@@ -53,7 +58,7 @@ User (voice or text)
 Added iteratively, first after an external review (a friend's teacher + an AI critique tool), then after a live bug found through the project's own manual testing:
 
 - **Time-sensitive keyword bypass**: prompts containing terms like "today," "current," "wait time," "status," or "deadline" skip the cache entirely, since their correct answer can change without the wording itself changing.
-- **TTL (time-to-live) expiry**: every cached answer is timestamped; entries older than a configurable window (6 hours by default — a placeholder pending tuning against a real confirmed SIH problem statement) are treated as stale and re-answered fresh.
+- **TTL (time-to-live) expiry**: every cached answer is timestamped; entries older than a configurable window (6 hours by default — a placeholder pending tuning against real-world usage patterns) are treated as stale and re-answered fresh.
 - **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents Citizen A's answer about their specific application/passport ID from being served to Citizen B, who asked a structurally identical question with a different ID.
 - **Category-mismatch guard**: a curated word-list check for commonly-confused proper nouns that carry no digits (so the numeric guard above can't catch them) — currently covering ~20 major countries and all Indian states/UTs. If the new and cached prompts reference *different* members of the same category (e.g. "capital of Punjab, **India**" vs "capital of Punjab, **Pakistan**"), the cache hit is rejected even at very high similarity (0.95 in the case that surfaced this bug).
 
@@ -62,7 +67,66 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 - **Negation flips** — "is X legal" vs "is X illegal" — nearly identical wording, opposite meaning, no proper noun involved at all, not caught by any current mechanism
 - **Antonym/comparative pairs** — "largest state" vs "smallest state," "cheapest" vs "most expensive" — same structure, opposite qualifier
 - Confusable entities outside geography — company names, person names, product names
-- A production-grade fix for this class of problem needs either a real NER model or a verification step (e.g. asking the LLM itself whether two questions share the same answer before trusting a cache hit) — both larger undertakings than reasonable to fully close before a hackathon deadline. Documented here explicitly rather than silently patched category-by-category.
+- A production-grade fix for this class of problem needs either a real NER model or a verification step (e.g. asking the LLM itself whether two questions share the same answer before trusting a cache hit) — both larger undertakings than reasonable to fully close within this project's current scope. Documented here explicitly rather than silently patched category-by-category.
+
+## Automated test suite
+
+39 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+
+| Area | Tests | Approach |
+|---|---|---|
+| Cache safety guards (`cache.py`) | 10 | Pure function tests — real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
+| `check_cache` / `store_in_cache` (`cache.py`) | 5 | ChromaDB and the embedding model fully mocked via `pytest-mock` |
+| `/chat`, `/stats` endpoints (`main.py`) | 10 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site |
+| Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
+| Groq client (`llm_client.py`) | 2 | Groq SDK client mocked via `MagicMock` |
+| Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
+
+Run with:
+```bash
+cd gateway
+pytest -v
+```
+
+**Real findings from building this suite:**
+- Importing `cache.py` triggers real ChromaDB client creation and embedding model load at module level — even fully-mocked tests pay this cost once per test session (~20-90s before the ONNX switch below; a cleaner long-term fix would be lazy-loading these via dependency injection).
+- Pytest's default test discovery picked up root-level manual scripts (`groq_test.py`, etc.) that fire real, unmocked API calls at import time — these aren't test files, they're debug scripts left in the repo root. Fixed with a `pytest.ini` scoping discovery to `tests/` only.
+- Writing a test for the numeric-entity-leak guard surfaced a real edge case: "Mumbai, India" vs "Delhi, India" initially looked like it should *not* be a category mismatch (same country), but Delhi is itself a Union Territory in the guard's state list — so the guard correctly flags it as a mismatch. The guard was right; the first draft of the test was wrong.
+
+## Groq API failure handling
+
+`/chat` previously had no error handling around the Groq call — any Groq-side failure (timeout, rate limit, invalid key, connection drop) surfaced as an unhandled exception. Now caught and mapped explicitly:
+
+| Groq exception | HTTP status returned | Reasoning |
+|---|---|---|
+| `RateLimitError` | 429 | Signals the client should retry |
+| `APITimeoutError` | 504 | Gateway Timeout — upstream was slow |
+| `APIConnectionError` | 503 | Service Unavailable — upstream unreachable |
+| `AuthenticationError` | 500 | Server misconfiguration, not the client's fault |
+| `InternalServerError` | 502 | Bad Gateway — problem on Groq's side |
+| `GroqError` (catch-all) | 500 | Any other unexpected Groq-side issue |
+
+All six paths are covered by tests using `pytest-mock`'s `side_effect` to simulate each exception type without a live API call.
+
+## Input validation
+
+`/chat` now rejects, with a `422` response, before any cache lookup or Groq call:
+- Empty prompts (`min_length=1` via Pydantic `Field`)
+- Whitespace-only prompts (a custom `field_validator`, since `min_length` alone doesn't catch `"   "`)
+- Prompts over 2000 characters (`max_length=2000`)
+
+All three paths are covered by dedicated tests.
+
+## Deployment memory fix: PyTorch → ONNX runtime
+
+**The problem:** the original embedding pipeline used `sentence-transformers`, which pulls in the full PyTorch runtime. Combined with `chromadb`, this pushed memory usage past Render's 512MB free-tier limit — the build succeeded, but the running service was killed at runtime.
+
+**The fix:** switched `embeddings.py` from `sentence-transformers` to [`fastembed`](https://github.com/qdrant/fastembed) (Qdrant's ONNX-runtime-based embedding library), using the *same* underlying model (`sentence-transformers/all-MiniLM-L6-v2`, served via a pre-converted ONNX build) — so existing cached embeddings remain compatible; only the runtime changed, not the model weights. `torch`, `sentence-transformers`, and the now-orphaned `transformers` dependency were removed entirely from `requirements.txt`.
+
+**Measured results:**
+- App import memory cost: **218.1 MB** (measured via `psutil`, well within the 512MB free-tier limit)
+- Test suite runtime: **~30-90s → 2.4-4.2s** (an unplanned but welcome side effect — no PyTorch import cost paid per test session anymore)
+- All 39 tests pass unchanged after the swap — same function signature (`embed_text(text: str) -> list[float]`), same normalization behavior, verified explicitly by test
 
 ## Repo structure
 
@@ -70,11 +134,12 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 ecollm-proxy/
 ├── gateway/                  # FastAPI cost-optimization gateway
 │   ├── app/
-│   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, financial analytics
-│   │   ├── embeddings.py     # sentence-transformers wrapper (all-MiniLM-L6-v2)
+│   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, validation, error handling, financial analytics
+│   │   ├── embeddings.py     # fastembed (ONNX) wrapper around all-MiniLM-L6-v2
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
 │   │   ├── llm_client.py     # Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
+│   ├── tests/                 # pytest suite — 39 tests across all modules above
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
@@ -84,6 +149,7 @@ ecollm-proxy/
 │   │   └── results_run*.csv  # benchmark output, one file per run
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
 │   ├── .env.example
+│   ├── pytest.ini            # scopes test discovery to tests/, avoiding manual debug scripts
 │   └── requirements.txt
 │
 ├── assistant/                 # Bhavishya - rule-based voice/text assistant
@@ -107,6 +173,12 @@ source venv/Scripts/activate      # Windows Git Bash
 pip install -r requirements.txt
 cp .env.example .env              # paste your Groq key
 uvicorn app.main:app --reload
+```
+
+**Running the tests:**
+```bash
+cd gateway
+pytest -v
 ```
 
 **Web UI:** with the gateway running, visit `http://127.0.0.1:8000/ui`. Voice input/output uses the browser's Web Speech API — works in Chrome and Chromium-based browsers. The departure board shows live query counts, cache hit rate, routing breakdown, and simulated cost savings (tokens and ₹).
@@ -139,17 +211,17 @@ cd ecollm-proxy
 ```
 Then follow the Setup steps above. Each collaborator needs their own free Groq API key in their own local `.env` — never share a real key directly.
 
-## Deployment status: attempted, not currently live
+## Deployment status
 
-A free-tier deployment to Render was attempted and is documented here rather than hidden. The build succeeded after fixing a dependency conflict (see incident #7 below), but the running application exceeded Render's free-tier memory limit (512MB) once `torch`, `sentence-transformers`, and `chromadb` all loaded together. Real fixes exist (a lighter non-PyTorch embedding approach, a trimmed-down service, or a paid tier) but weren't rushed through under time pressure — a documented, understood limitation is more defensible than a live demo that could crash mid-pitch. Currently shared via GitHub clone rather than a public URL.
+A free-tier deployment to Render was attempted; the build succeeded after fixing a dependency conflict (see incident #7 below), but the running application originally exceeded Render's free-tier memory limit (512MB) once `torch`, `sentence-transformers`, and `chromadb` all loaded together. This has since been fixed by switching to an ONNX-based embedding runtime (see "Deployment memory fix" above), which measured at 218.1 MB of app import cost — comfortably within the free-tier limit. An actual live deployment attempt against this fix is the next step.
 
 ## Security note
 
-`/chat` is rate-limited to 10 requests/minute per IP address (via `slowapi`) — a lightweight, honest safeguard against script-based abuse of the free Groq quota, not full production security. It doesn't stop sustained abuse from a single IP staying under the limit, or many IPs acting independently. A real production deployment (e.g. the citizen-grievance-chatbot use case this project is pitched around) would need proper per-client authentication, not per-IP throttling alone. The cache is shared across all visitors rather than partitioned per user/session; the entity-leak and category-mismatch guards mitigate the worst cases of this, but a genuinely sensitive-data deployment would still want per-session cache partitioning as a further safeguard.
+`/chat` is rate-limited to 10 requests/minute per IP address (via `slowapi`) — a lightweight, honest safeguard against script-based abuse of the free Groq quota, not full production security. It doesn't stop sustained abuse from a single IP staying under the limit, or many IPs acting independently. A real production deployment (e.g. the citizen-service chatbot use case this project targets) would need proper per-client authentication, not per-IP throttling alone. The cache is shared across all visitors rather than partitioned per user/session; the entity-leak and category-mismatch guards mitigate the worst cases of this, but a genuinely sensitive-data deployment would still want per-session cache partitioning as a further safeguard.
 
 ## Known presentation gap (unresolved)
 
-An external review correctly noted that this project, in its current form, still leans toward reading as a developer tool in places (API docs, terminal-first workflows) rather than a purely citizen-facing service. The web UI and its cost-savings dashboard are a partial answer to this; a full pitch would frame any remaining terminal/admin tooling explicitly as backend infrastructure for government operators, not something an end citizen ever sees.
+An external review correctly noted that this project, in its current form, still leans toward reading as a developer tool in places (API docs, terminal-first workflows) rather than a purely citizen-facing service. The web UI and its cost-savings dashboard are a partial answer to this; a fuller presentation would frame any remaining terminal/admin tooling explicitly as backend infrastructure for government operators, not something an end citizen ever sees.
 
 ## Real issues hit and fixed during development
 
@@ -169,13 +241,15 @@ Documented here deliberately — these are genuine engineering findings, not jus
 
 **7. A `pip freeze`-generated requirements.txt pinned an incompatible version.** `websockets==17.0.1` conflicted with `streamlit`'s own constraint (`websockets<17`), breaking Render's clean-environment build though it worked locally. Fixed by removing the manual pin. **Lesson:** `pip freeze` captures what worked in one evolving local environment, not a minimal conflict-free requirement set.
 
-**8. Free-tier hosting memory limit hit at runtime, not build time.** The Render build succeeded, but the running service was killed for exceeding the 512MB free-tier memory cap. **Lesson:** a successful build is not the same as a successful deploy.
+**8. Free-tier hosting memory limit hit at runtime, not build time.** The Render build succeeded, but the running service was killed for exceeding the 512MB free-tier memory cap. Root-caused to `torch` + `sentence-transformers` + `chromadb` all loading together; fixed later by switching to an ONNX-based embedding runtime (see "Deployment memory fix" above). **Lesson:** a successful build is not the same as a successful deploy — and memory profiling should happen before choosing a hosting tier, not after being killed by it.
 
 **9. Cache safety gaps identified by external review, not internal testing.** A structured critique (a friend's professor + an AI review tool) identified real weaknesses the project's own benchmark hadn't surfaced: no protection against serving one user's identifier-specific answer to another, no expiry for time-sensitive answers, and no cost figures visible in the live UI. All three fixed and verified. **Lesson:** a project's own test suite reflects what its author thought to test for; an external, adversarially-minded review consistently finds a different, often more security-relevant class of issue.
 
 **10. A "the fix broke everything" report that was actually the fix working correctly.** After adding the numeric entity-leak guard, a test showed every question failing to hit the cache. Isolated the cause through progressively narrower tests before finding the core logic was correct — the specific test case (two prompts with *different* ID numbers) was supposed to miss, by design. **Lesson:** when a fix appears to break something, isolate each layer before assuming the new code is wrong.
 
-**11. A live, real false-positive cache hit found through manual use, not the benchmark suite.** During ordinary testing (unrelated to the eval dataset), "what is capital of punjab india" and "what is the capital of punjab pakistan" scored 0.95 similarity and the cache incorrectly returned "Chandigarh" for both — despite the numeric entity-leak guard, since neither prompt contained digits. This is a direct, live instance of the exact threshold-overlap risk the project's own benchmark had already predicted in the abstract, now demonstrated concretely with a genuinely wrong, embarrassing answer. Fixed with a curated category-mismatch guard covering countries and Indian states/UTs (see "Cache safety mechanisms" above), with the guard's real remaining gaps (negation, antonyms, out-of-list entities) documented rather than assumed closed. **Lesson:** a benchmark dataset, however well designed, only tests what its author thought to include — ordinary, unscripted use of a finished system continues to surface real failure modes a fixed test suite won't catch, and finding one late is far better than a judge or user finding it first.
+**11. A live, real false-positive cache hit found through manual use, not the benchmark suite.** During ordinary testing (unrelated to the eval dataset), "what is capital of punjab india" and "what is the capital of punjab pakistan" scored 0.95 similarity and the cache incorrectly returned "Chandigarh" for both — despite the numeric entity-leak guard, since neither prompt contained digits. This is a direct, live instance of the exact threshold-overlap risk the project's own benchmark had already predicted in the abstract, now demonstrated concretely with a genuinely wrong, embarrassing answer. Fixed with a curated category-mismatch guard covering countries and Indian states/UTs (see "Cache safety mechanisms" above), with the guard's real remaining gaps (negation, antonyms, out-of-list entities) documented rather than assumed closed. **Lesson:** a benchmark dataset, however well designed, only tests what its author thought to include — ordinary, unscripted use of a finished system continues to surface real failure modes a fixed test suite won't catch, and finding one late is far better than a user finding it first.
+
+**12. Pytest's default discovery picked up manual debug scripts with live API calls.** Running `pytest` from the project root collected `groq_test.py` — a manual script, not a test file — which fired a real (and in this case failing) Groq API call during test *collection*, before any actual test ran. Fixed by adding a `pytest.ini` that scopes discovery to `tests/` only. **Lesson:** filename conventions (`*_test.py`) that look like a safe pattern can accidentally sweep up unrelated scripts once a real test suite exists alongside them.
 
 ## Benchmark methodology and results
 
@@ -215,13 +289,21 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [ ] Free-tier live deployment — attempted, blocked on a real memory-limit finding
+- [x] Automated pytest suite (39 tests, all mocked, covers every module)
+- [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
+- [x] Input validation (empty, whitespace-only, oversized prompts)
+- [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
+- [ ] Live deployment against the fixed memory footprint — next step
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
 - [ ] Multilingual support — scoped, not yet built into the web UI
 - [ ] General negation/antonym false-positive protection (currently only geography is guarded)
+- [ ] Per-session cache isolation (currently one global cache shared by all users)
+- [ ] Structured logging/observability (only `/stats` exists; no log files for post-hoc debugging)
 - [ ] Per-client authentication for production-grade abuse protection
-- [ ] Pitch/presentation reframing around a specific confirmed SIH problem statement
+- [ ] Consistent type hints across files
+- [ ] CI/CD (GitHub Actions running tests on push)
+- [ ] API versioning (`/v1/chat`)
 
 ## Notes on cost claims
 
