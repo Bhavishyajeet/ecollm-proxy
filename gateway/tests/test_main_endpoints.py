@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 from app.main import app
-
+import groq
 client = TestClient(app)
 
 
@@ -41,3 +41,51 @@ def test_stats_endpoint_returns_expected_keys():
     assert "total_requests" in data
     assert "cache_hit_rate_percent" in data
     assert "total_rupees_saved" in data
+
+def test_chat_returns_429_on_rate_limit(mocker):
+    mocker.patch("app.main.check_cache", return_value=(False, None, 0.3))
+    mocker.patch("app.main.needs_heavy_model", return_value=False)
+    mocker.patch(
+        "app.main.ask_groq",
+        side_effect=groq.RateLimitError(
+            message="rate limited", response=mocker.MagicMock(), body=None
+        ),
+    )
+
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+
+    assert response.status_code == 429
+
+def test_chat_returns_504_on_timeout(mocker):
+    mocker.patch("app.main.check_cache", return_value=(False, None, 0.3))
+    mocker.patch("app.main.needs_heavy_model", return_value=False)
+    mocker.patch("app.main.ask_groq", side_effect=groq.APITimeoutError(request=mocker.MagicMock()))
+
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+
+    assert response.status_code == 504
+
+
+def test_chat_returns_503_on_connection_error(mocker):
+    mocker.patch("app.main.check_cache", return_value=(False, None, 0.3))
+    mocker.patch("app.main.needs_heavy_model", return_value=False)
+    mocker.patch("app.main.ask_groq", side_effect=groq.APIConnectionError(request=mocker.MagicMock()))
+
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+
+    assert response.status_code == 503
+
+
+def test_chat_returns_500_on_authentication_error(mocker):
+    mocker.patch("app.main.check_cache", return_value=(False, None, 0.3))
+    mocker.patch("app.main.needs_heavy_model", return_value=False)
+    mocker.patch(
+        "app.main.ask_groq",
+        side_effect=groq.AuthenticationError(
+            message="invalid key", response=mocker.MagicMock(), body=None
+        ),
+    )
+
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+
+    assert response.status_code == 500
