@@ -39,3 +39,20 @@ def test_time_sensitive_keyword_detected():
 def test_not_time_sensitive():
     prompt = "What is the capital of France?"
     assert _is_time_sensitive(prompt) == False
+
+def test_entities_case_insensitive():
+    prompt1 = "Check status of app12345"
+    prompt2 = "Check status of APP12345"
+    entities1 = _extract_entities(prompt1)
+    entities2 = _extract_entities(prompt2)
+    assert entities1 == entities2
+
+def test_entities_ignores_short_digit_tokens():
+    prompt = "Room B12 is on the second floor"
+    entities = _extract_entities(prompt)
+    assert entities == set()
+
+def test_category_mismatch_case_insensitive():
+    prompt1 = "Capital of PUNJAB, INDIA?"
+    prompt2 = "Capital of Punjab, Pakistan?"
+    assert _has_category_mismatch(prompt1, prompt2) == True
