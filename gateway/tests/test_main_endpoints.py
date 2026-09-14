@@ -104,3 +104,19 @@ def test_chat_rejects_oversized_prompt():
     long_prompt = "a" * 2001
     response = client.post("/chat", json={"prompt": long_prompt})
     assert response.status_code == 422
+
+def test_chat_passes_session_id_to_cache_functions(mocker):
+    mock_check_cache = mocker.patch("app.main.check_cache", return_value=(False, None, 0.3))
+    mocker.patch("app.main.needs_heavy_model", return_value=False)
+    mocker.patch("app.main.ask_groq", return_value={
+        "answer": "Paris",
+        "model_used": "openai/gpt-oss-20b",
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+    })
+    mock_store_in_cache = mocker.patch("app.main.store_in_cache")
+
+    client.post("/chat", json={"prompt": "What is the capital of France?", "session_id": "session-XYZ"})
+
+    mock_check_cache.assert_called_once_with("What is the capital of France?", session_id="session-XYZ")
+    mock_store_in_cache.assert_called_once_with("What is the capital of France?", "Paris", session_id="session-XYZ")
