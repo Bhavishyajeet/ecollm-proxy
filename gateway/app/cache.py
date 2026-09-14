@@ -159,6 +159,12 @@ def check_cache(prompt: str):
         if _has_category_mismatch(prompt, cached_prompt):
             continue
 
+        if _has_antonym_mismatch(prompt, cached_prompt):
+            continue
+
+        if _has_negation_prefix_mismatch(prompt, cached_prompt):
+            continue
+
         cached_at = metadata.get("created_at", 0)
         age_seconds = time.time() - cached_at
         if age_seconds > CACHE_TTL_SECONDS:
