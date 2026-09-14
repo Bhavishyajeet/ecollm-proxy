@@ -34,6 +34,7 @@ app.mount("/ui", StaticFiles(directory="static", html=True), name="ui")
 
 class ChatRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=2000)
+    session_id: str | None = None
 
     @field_validator("prompt")
     @classmethod
@@ -46,7 +47,7 @@ class ChatRequest(BaseModel):
 @limiter.limit("10/minute")
 async def chat(request: Request, chat_request: ChatRequest):
     stats["total_requests"] += 1
-    is_hit, cached_answer, similarity = check_cache(chat_request.prompt)
+    is_hit, cached_answer, similarity = check_cache(chat_request.prompt, session_id=chat_request.session_id)
 
     if is_hit:
         stats["cache_hits"] += 1
@@ -88,7 +89,7 @@ async def chat(request: Request, chat_request: ChatRequest):
     except groq.GroqError:
         raise HTTPException(status_code=500, detail="Unexpected error calling Groq API")
 
-    store_in_cache(chat_request.prompt, result["answer"])
+    store_in_cache(chat_request.prompt, result["answer"], session_id=chat_request.session_id)
 
     return {
         "answer": result["answer"],
