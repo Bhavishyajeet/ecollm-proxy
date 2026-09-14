@@ -1,5 +1,4 @@
-from app.cache import _extract_entities, _has_category_mismatch, _is_time_sensitive, _has_antonym_mismatch
-
+from app.cache import _extract_entities, _has_category_mismatch, _is_time_sensitive, _has_antonym_mismatch, _has_negation_prefix_mismatch
 def test_different_application_numbers():
     prompt1 = "What is the status of application APP12345?"
     prompt2 = "What is the status of application APP67890?"
@@ -70,3 +69,26 @@ def test_no_antonym_mismatch_no_antonyms_present():
     prompt1 = "What is the capital of France?"
     prompt2 = "How do I apply for a passport?"
     assert _has_antonym_mismatch(prompt1, prompt2) == False
+
+def test_negation_prefix_mismatch_detected():
+    prompt1 = "Is smoking legal in public parks?"
+    prompt2 = "Is smoking illegal in public parks?"
+    assert _has_negation_prefix_mismatch(prompt1, prompt2) == True
+
+
+def test_no_negation_mismatch_both_negated():
+    prompt1 = "Is it illegal to park here?"
+    prompt2 = "Why is it illegal to park here?"
+    assert _has_negation_prefix_mismatch(prompt1, prompt2) == False
+
+
+def test_no_negation_mismatch_no_prefix_words():
+    prompt1 = "What is the capital of France?"
+    prompt2 = "How do I apply for a passport?"
+    assert _has_negation_prefix_mismatch(prompt1, prompt2) == False
+
+
+def test_negation_prefix_false_positive_check_india():
+    prompt1 = "What is the capital of India?"
+    prompt2 = "What is a good side dish?"
+    assert _has_negation_prefix_mismatch(prompt1, prompt2) == False

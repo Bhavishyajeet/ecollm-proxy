@@ -61,6 +61,8 @@ _ANTONYM_PAIRS = [
     ("import", "export"),
 ]
 
+_NEGATION_PREFIXES = ("il", "im", "in", "un", "non")
+_PREFIX_PATTERN = re.compile(r"\b(" + "|".join(_NEGATION_PREFIXES) + r")([a-z]{3,})\b")
 
 def _extract_entities(text: str) -> set:
     matches = _ENTITY_PATTERN.findall(text)
@@ -97,7 +99,28 @@ def _has_antonym_mismatch(prompt_a: str, prompt_b: str) -> bool:
             return True
 
     return False
+def _extract_negated_bases(text: str) -> set:
+    lowered = text.lower()
+    matches = _PREFIX_PATTERN.findall(lowered)
+    return {base for prefix, base in matches}
 
+
+def _has_negation_prefix_mismatch(prompt_a: str, prompt_b: str) -> bool:
+    lowered_a = prompt_a.lower()
+    lowered_b = prompt_b.lower()
+
+    negated_bases_a = _extract_negated_bases(prompt_a)
+    negated_bases_b = _extract_negated_bases(prompt_b)
+
+    for base in negated_bases_a:
+        if base in lowered_b and base not in negated_bases_b:
+            return True
+
+    for base in negated_bases_b:
+        if base in lowered_a and base not in negated_bases_a:
+            return True
+
+    return False
 def _is_time_sensitive(prompt: str) -> bool:
     lowered = prompt.lower()
     return any(keyword in lowered for keyword in TIME_SENSITIVE_KEYWORDS)
