@@ -72,3 +72,91 @@ def test_store_in_cache_calls_add_with_correct_data(mocker):
     assert call_kwargs["metadatas"][0]["prompt"] == "What is the capital of India?"
     assert call_kwargs["metadatas"][0]["answer"] == "New Delhi"
 
+def test_check_cache_identifier_query_blocked_across_sessions(mocker):
+    mocker.patch("app.cache.embed_text", return_value=[0.1, 0.2, 0.3])
+
+    mock_collection = mocker.patch("app.cache._collection")
+    mock_collection.count.return_value = 1
+    mock_collection.query.return_value = {
+        "distances": [[0.05]],
+        "metadatas": [[{
+            "prompt": "What is the outcome of application AP1001?",
+            "answer": "Approved",
+            "created_at": time.time(),
+            "session_id": "session-A",
+        }]],
+    }
+
+    hit, answer, similarity = check_cache(
+        "What is the outcome of application AP1001?", session_id="session-B"
+    )
+
+    assert hit == False
+
+
+def test_check_cache_identifier_query_allowed_same_session(mocker):
+    mocker.patch("app.cache.embed_text", return_value=[0.1, 0.2, 0.3])
+
+    mock_collection = mocker.patch("app.cache._collection")
+    mock_collection.count.return_value = 1
+    mock_collection.query.return_value = {
+        "distances": [[0.05]],
+        "metadatas": [[{
+            "prompt": "What is the outcome of application AP1001?",
+            "answer": "Approved",
+            "created_at": time.time(),
+            "session_id": "session-A",
+        }]],
+    }
+
+    hit, answer, similarity = check_cache(
+        "What is the outcome of application AP1001?", session_id="session-A"
+    )
+
+    assert hit == True
+    assert answer == "Approved"
+
+
+def test_check_cache_identifier_query_blocked_without_session_id(mocker):
+    mocker.patch("app.cache.embed_text", return_value=[0.1, 0.2, 0.3])
+
+    mock_collection = mocker.patch("app.cache._collection")
+    mock_collection.count.return_value = 1
+    mock_collection.query.return_value = {
+        "distances": [[0.05]],
+        "metadatas": [[{
+            "prompt": "What is the outcome of application AP1001?",
+            "answer": "Approved",
+            "created_at": time.time(),
+            "session_id": "session-A",
+        }]],
+    }
+
+    hit, answer, similarity = check_cache(
+        "What is the outcome for application AP1001?", session_id=None
+    )
+
+    assert hit == False
+
+
+def test_check_cache_generic_query_not_affected_by_session(mocker):
+    mocker.patch("app.cache.embed_text", return_value=[0.1, 0.2, 0.3])
+
+    mock_collection = mocker.patch("app.cache._collection")
+    mock_collection.count.return_value = 1
+    mock_collection.query.return_value = {
+        "distances": [[0.05]],
+        "metadatas": [[{
+            "prompt": "What is the capital of France?",
+            "answer": "Paris",
+            "created_at": time.time(),
+            "session_id": "session-A",
+        }]],
+    }
+
+    hit, answer, similarity = check_cache(
+        "What is the capital of France?", session_id="session-B"
+    )
+
+    assert hit == True
+    assert answer == "Paris"
