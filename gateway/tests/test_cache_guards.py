@@ -1,7 +1,4 @@
-from app.cache import _extract_entities
-from app.cache import _extract_entities, _has_category_mismatch, _is_time_sensitive
-from app.cache import _extract_entities, _has_category_mismatch
-
+from app.cache import _extract_entities, _has_category_mismatch, _is_time_sensitive, _has_antonym_mismatch
 
 def test_different_application_numbers():
     prompt1 = "What is the status of application APP12345?"
@@ -56,3 +53,20 @@ def test_category_mismatch_case_insensitive():
     prompt1 = "Capital of PUNJAB, INDIA?"
     prompt2 = "Capital of Punjab, Pakistan?"
     assert _has_category_mismatch(prompt1, prompt2) == True
+
+def test_antonym_mismatch_detected():
+    prompt1 = "What is the largest state in India?"
+    prompt2 = "What is the smallest state in India?"
+    assert _has_antonym_mismatch(prompt1, prompt2) == True
+
+
+def test_no_antonym_mismatch_same_word():
+    prompt1 = "What is the largest state in India?"
+    prompt2 = "Tell me about the largest state in India"
+    assert _has_antonym_mismatch(prompt1, prompt2) == False
+
+
+def test_no_antonym_mismatch_no_antonyms_present():
+    prompt1 = "What is the capital of France?"
+    prompt2 = "How do I apply for a passport?"
+    assert _has_antonym_mismatch(prompt1, prompt2) == False

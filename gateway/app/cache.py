@@ -44,6 +44,22 @@ _INDIAN_STATES_UTS = {
     "madhya pradesh",
 }
 _CONFUSABLE_CATEGORIES = [_COUNTRIES, _INDIAN_STATES_UTS]
+_ANTONYM_PAIRS = [
+    ("largest", "smallest"),
+    ("biggest", "smallest"),
+    ("cheapest", "expensive"),
+    ("increase", "decrease"),
+    ("open", "closed"),
+    ("buy", "sell"),
+    ("allowed", "banned"),
+    ("mandatory", "optional"),
+    ("free", "paid"),
+    ("true", "false"),
+    ("public", "private"),
+    ("maximum", "minimum"),
+    ("start", "end"),
+    ("import", "export"),
+]
 
 
 def _extract_entities(text: str) -> set:
@@ -65,6 +81,22 @@ def _has_category_mismatch(prompt_a: str, prompt_b: str) -> bool:
                 return True
     return False
 
+def _has_antonym_mismatch(prompt_a: str, prompt_b: str) -> bool:
+    lowered_a = prompt_a.lower()
+    lowered_b = prompt_b.lower()
+
+    for word1, word2 in _ANTONYM_PAIRS:
+        a_has_1 = word1 in lowered_a
+        a_has_2 = word2 in lowered_a
+        b_has_1 = word1 in lowered_b
+        b_has_2 = word2 in lowered_b
+
+        if (a_has_1 and b_has_2 and not a_has_2 and not b_has_1):
+            return True
+        if (a_has_2 and b_has_1 and not a_has_1 and not b_has_2):
+            return True
+
+    return False
 
 def _is_time_sensitive(prompt: str) -> bool:
     lowered = prompt.lower()
