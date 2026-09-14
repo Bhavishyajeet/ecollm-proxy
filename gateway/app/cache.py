@@ -126,7 +126,7 @@ def _is_time_sensitive(prompt: str) -> bool:
     return any(keyword in lowered for keyword in TIME_SENSITIVE_KEYWORDS)
 
 
-def check_cache(prompt: str):
+def check_cache(prompt: str, session_id: str = None):
     if _is_time_sensitive(prompt):
         return False, None, None
 
@@ -155,6 +155,10 @@ def check_cache(prompt: str):
         cached_entities = _extract_entities(cached_prompt)
         if (incoming_entities or cached_entities) and incoming_entities != cached_entities:
             continue
+        if incoming_entities:
+            cached_session_id = metadata.get("session_id")
+            if session_id is None or cached_session_id != session_id:
+                continue
 
         if _has_category_mismatch(prompt, cached_prompt):
             continue
@@ -175,7 +179,7 @@ def check_cache(prompt: str):
     return False, None, best_similarity
 
 
-def store_in_cache(prompt: str, answer: str):
+def store_in_cache(prompt: str, answer: str, session_id: str = None):
     vector = embed_text(prompt)
     _collection.add(
         ids=[str(uuid.uuid4())],
@@ -184,5 +188,6 @@ def store_in_cache(prompt: str, answer: str):
             "prompt": prompt,
             "answer": answer,
             "created_at": time.time(),
+            "session_id": session_id,
         }],
     )
