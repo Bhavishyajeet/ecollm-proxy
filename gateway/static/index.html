@@ -437,6 +437,15 @@
 
 <script>
   const API_BASE = window.location.origin;
+  function getSessionId(){
+  let sid = localStorage.getItem('ecollm_session_id');
+  if(!sid){
+    sid = (crypto.randomUUID ? crypto.randomUUID() : 'sid-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+    localStorage.setItem('ecollm_session_id', sid);
+  }
+  return sid;
+}
+const SESSION_ID = getSessionId();
 
   function fmtClock(el){
     const now = new Date();
@@ -542,10 +551,10 @@
 
     const started = performance.now();
     try{
-      const res = await fetch(API_BASE + '/chat', {
+        const res = await fetch(API_BASE + '/chat', {
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({prompt})
+        body: JSON.stringify({prompt, session_id: SESSION_ID})
       });
       if(!res.ok) throw new Error('Gateway returned ' + res.status);
       const data = await res.json();
