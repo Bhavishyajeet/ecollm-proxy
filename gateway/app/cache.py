@@ -188,6 +188,6 @@ def store_in_cache(prompt: str, answer: str, session_id: str = None):
             "prompt": prompt,
             "answer": answer,
             "created_at": time.time(),
-            "session_id": session_id,
+            "session_id": session_id or "",
         }],
     )
