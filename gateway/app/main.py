@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Depends
 import groq
 from app.cache import check_cache, store_in_cache
 from app.llm_client import ask_groq
@@ -8,15 +8,23 @@ from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
+from app.auth import verify_api_key
+
+def _new_stats_bucket() -> dict:
+    return {
+        "total_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "heavy_routed": 0,
+        "standard_routed": 0,
+        "total_tokens_saved": 0,
+        "total_rupees_saved": 0.0,
+    }
+
 
 stats = {
-    "total_requests": 0,
-    "cache_hits": 0,
-    "cache_misses": 0,
-    "heavy_routed": 0,
-    "standard_routed": 0,
-    "total_tokens_saved": 0,
-    "total_rupees_saved": 0.0,
+    "global": _new_stats_bucket(),
+    "by_client": {},
 }
 
 SIM_COST_PER_1K_INPUT_USD = 0.0025
@@ -45,12 +53,17 @@ class ChatRequest(BaseModel):
 
 @app.post("/chat")
 @limiter.limit("10/minute")
-async def chat(request: Request, chat_request: ChatRequest):
-    stats["total_requests"] += 1
+async def chat(request: Request, chat_request: ChatRequest, client_id: str = Depends(verify_api_key)):
+    if client_id not in stats["by_client"]:
+        stats["by_client"][client_id] = _new_stats_bucket()
+
+    stats["global"]["total_requests"] += 1
+    stats["by_client"][client_id]["total_requests"] += 1
     is_hit, cached_answer, similarity = check_cache(chat_request.prompt, session_id=chat_request.session_id)
 
     if is_hit:
-        stats["cache_hits"] += 1
+        stats["global"]["cache_hits"] += 1
+        stats["by_client"][client_id]["cache_hits"] += 1
 
         prompt_tokens_est = round(len(chat_request.prompt.split()) * 1.3)
         tokens_saved = prompt_tokens_est + ASSUMED_COMPLETION_TOKENS
@@ -60,8 +73,10 @@ async def chat(request: Request, chat_request: ChatRequest):
         )
         rupees_saved = dollars_saved * USD_TO_INR
 
-        stats["total_tokens_saved"] += tokens_saved
-        stats["total_rupees_saved"] += rupees_saved
+        stats["global"]["total_tokens_saved"] += tokens_saved
+        stats["global"]["total_rupees_saved"] += rupees_saved
+        stats["by_client"][client_id]["total_tokens_saved"] += tokens_saved
+        stats["by_client"][client_id]["total_rupees_saved"] += rupees_saved
 
         return {
             "answer": cached_answer,
@@ -72,8 +87,12 @@ async def chat(request: Request, chat_request: ChatRequest):
         }
 
     use_heavy = needs_heavy_model(chat_request.prompt)
-    stats["cache_misses"] += 1
-    stats["heavy_routed" if use_heavy else "standard_routed"] += 1
+    route_key = "heavy_routed" if use_heavy else "standard_routed"
+
+    stats["global"]["cache_misses"] += 1
+    stats["global"][route_key] += 1
+    stats["by_client"][client_id]["cache_misses"] += 1
+    stats["by_client"][client_id][route_key] += 1
     try:
         result = ask_groq(chat_request.prompt, use_heavy=use_heavy)
     except groq.RateLimitError:
@@ -103,11 +122,12 @@ async def chat(request: Request, chat_request: ChatRequest):
 
 
 @app.get("/stats")
-async def get_stats():
-    total = stats["total_requests"]
-    hit_rate = (stats["cache_hits"] / total * 100) if total > 0 else 0
+async def get_stats(client_id: str = Depends(verify_api_key)):
+    client_stats = stats["by_client"].get(client_id, _new_stats_bucket())
+    total = client_stats["total_requests"]
+    hit_rate = (client_stats["cache_hits"] / total * 100) if total > 0 else 0
     return {
-        **stats,
+        **client_stats,
         "cache_hit_rate_percent": round(hit_rate, 1),
-        "total_rupees_saved": round(stats["total_rupees_saved"], 2),
+        "total_rupees_saved": round(client_stats["total_rupees_saved"], 2),
     }

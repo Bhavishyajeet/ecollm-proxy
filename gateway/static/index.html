@@ -437,6 +437,7 @@
 
 <script>
   const API_BASE = window.location.origin;
+  const API_KEY = 'testkey123'; // dev/demo key — see .env API_KEYS_JSON; not safe for production as-is
   function getSessionId(){
   let sid = localStorage.getItem('ecollm_session_id');
   if(!sid){
@@ -461,7 +462,7 @@ const SESSION_ID = getSessionId();
 
   async function refreshStats(){
     try{
-      const res = await fetch(API_BASE + '/stats', {cache:'no-store'});
+      const res = await fetch(API_BASE + '/stats', {cache:'no-store', headers:{'X-API-Key': API_KEY}});
       const d = await res.json();
       document.getElementById('gwStatus').textContent = 'online';
       document.getElementById('stTotal').textContent = d.total_requests ?? 0;
@@ -553,7 +554,7 @@ const SESSION_ID = getSessionId();
     try{
         const res = await fetch(API_BASE + '/chat', {
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json', 'X-API-Key': API_KEY},
         body: JSON.stringify({prompt, session_id: SESSION_ID})
       });
       if(!res.ok) throw new Error('Gateway returned ' + res.status);

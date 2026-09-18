@@ -6,3 +6,4 @@ gateway/app/__pycache__/
 assistant/__pycache__/
 gateway/.env
 **/__pycache__/
+test_chroma_db/

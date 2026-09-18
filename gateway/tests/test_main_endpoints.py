@@ -1,13 +1,16 @@
 from fastapi.testclient import TestClient
 from app.main import app
 import groq
+
 client = TestClient(app)
+
+AUTH_HEADERS = {"X-API-Key": "testkey123"}
 
 
 def test_chat_cache_hit(mocker):
     mocker.patch("app.main.check_cache", return_value=(True, "New Delhi", 0.95))
 
-    response = client.post("/chat", json={"prompt": "What is the capital of India?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of India?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     data = response.json()
@@ -25,7 +28,7 @@ def test_chat_cache_miss_calls_groq(mocker):
     })
     mocker.patch("app.main.store_in_cache")
 
-    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     data = response.json()
@@ -34,7 +37,7 @@ def test_chat_cache_miss_calls_groq(mocker):
     assert data["model_used"] == "openai/gpt-oss-20b"
 
 def test_stats_endpoint_returns_expected_keys():
-    response = client.get("/stats")
+    response = client.get("/stats", headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     data = response.json()
@@ -52,7 +55,7 @@ def test_chat_returns_429_on_rate_limit(mocker):
         ),
     )
 
-    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 429
 
@@ -61,7 +64,7 @@ def test_chat_returns_504_on_timeout(mocker):
     mocker.patch("app.main.needs_heavy_model", return_value=False)
     mocker.patch("app.main.ask_groq", side_effect=groq.APITimeoutError(request=mocker.MagicMock()))
 
-    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 504
 
@@ -71,7 +74,7 @@ def test_chat_returns_503_on_connection_error(mocker):
     mocker.patch("app.main.needs_heavy_model", return_value=False)
     mocker.patch("app.main.ask_groq", side_effect=groq.APIConnectionError(request=mocker.MagicMock()))
 
-    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 503
 
@@ -86,23 +89,23 @@ def test_chat_returns_500_on_authentication_error(mocker):
         ),
     )
 
-    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"}, headers=AUTH_HEADERS)
 
     assert response.status_code == 500
 
 def test_chat_rejects_empty_prompt():
-    response = client.post("/chat", json={"prompt": ""})
+    response = client.post("/chat", json={"prompt": ""}, headers=AUTH_HEADERS)
     assert response.status_code == 422
 
 
 def test_chat_rejects_whitespace_only_prompt():
-    response = client.post("/chat", json={"prompt": "     "})
+    response = client.post("/chat", json={"prompt": "     "}, headers=AUTH_HEADERS)
     assert response.status_code == 422
 
 
 def test_chat_rejects_oversized_prompt():
     long_prompt = "a" * 2001
-    response = client.post("/chat", json={"prompt": long_prompt})
+    response = client.post("/chat", json={"prompt": long_prompt}, headers=AUTH_HEADERS)
     assert response.status_code == 422
 
 def test_chat_passes_session_id_to_cache_functions(mocker):
@@ -116,7 +119,25 @@ def test_chat_passes_session_id_to_cache_functions(mocker):
     })
     mock_store_in_cache = mocker.patch("app.main.store_in_cache")
 
-    client.post("/chat", json={"prompt": "What is the capital of France?", "session_id": "session-XYZ"})
+    client.post(
+        "/chat",
+        json={"prompt": "What is the capital of France?", "session_id": "session-XYZ"},
+        headers=AUTH_HEADERS,
+    )
 
     mock_check_cache.assert_called_once_with("What is the capital of France?", session_id="session-XYZ")
     mock_store_in_cache.assert_called_once_with("What is the capital of France?", "Paris", session_id="session-XYZ")
+
+
+def test_chat_missing_api_key_returns_422():
+    response = client.post("/chat", json={"prompt": "What is the capital of France?"})
+    assert response.status_code == 422
+
+
+def test_chat_invalid_api_key_returns_401():
+    response = client.post(
+        "/chat",
+        json={"prompt": "What is the capital of France?"},
+        headers={"X-API-Key": "not-a-real-key"},
+    )
+    assert response.status_code == 401
