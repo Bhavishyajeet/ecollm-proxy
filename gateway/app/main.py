@@ -94,7 +94,7 @@ async def chat(request: Request, chat_request: ChatRequest, client_id: str = Dep
     stats["by_client"][client_id]["cache_misses"] += 1
     stats["by_client"][client_id][route_key] += 1
     try:
-        result = ask_groq(chat_request.prompt, use_heavy=use_heavy)
+        result = await ask_groq(chat_request.prompt, use_heavy=use_heavy)
     except groq.RateLimitError:
         raise HTTPException(status_code=429, detail="Groq API rate limit reached, please try again shortly")
     except groq.APITimeoutError:

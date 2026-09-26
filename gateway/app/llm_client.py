@@ -1,18 +1,18 @@
 import os
 from dotenv import load_dotenv
-from groq import Groq
+from groq import AsyncGroq
 
 load_dotenv()
 
-_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+_client = AsyncGroq(api_key=os.getenv("GROQ_API_KEY"))
 
 STANDARD_MODEL = "openai/gpt-oss-20b"
 HEAVY_MODEL = "openai/gpt-oss-120b"
 
 
-def ask_groq(prompt: str, use_heavy: bool = False) -> dict:
+async def ask_groq(prompt: str, use_heavy: bool = False) -> dict:
     model = HEAVY_MODEL if use_heavy else STANDARD_MODEL
-    response = _client.chat.completions.create(
+    response = await _client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.3,
