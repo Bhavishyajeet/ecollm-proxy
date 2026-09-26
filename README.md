@@ -28,6 +28,8 @@ User (voice or text)
                   │
                   └─► forwarded to /chat
                               │
+                              ├─► API key check (X-API-Key header → client_id, or 401/422)
+                              │
                               ├─► Input validation (reject empty/whitespace-only/oversized prompts)
                               │
                               ├─► Rate limit check (10 requests/minute per IP)
@@ -50,7 +52,8 @@ User (voice or text)
                                      status codes rather than crashing the request.
                                      Answer stored back into cache either way, with a timestamp;
                                      every request updates live counters — including tokens and
-                                     simulated ₹ saved — exposed at /stats)
+                                     simulated ₹ saved — both globally and per-client, exposed at
+                                     /stats for the calling client)
 ```
 
 ## Cache safety mechanisms
@@ -71,13 +74,13 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 ## Automated test suite
 
-39 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+47 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
 | Cache safety guards (`cache.py`) | 10 | Pure function tests — real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
 | `check_cache` / `store_in_cache` (`cache.py`) | 5 | ChromaDB and the embedding model fully mocked via `pytest-mock` |
-| `/chat`, `/stats` endpoints (`main.py`) | 10 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site |
+| `/chat`, `/stats` endpoints (`main.py`) | 12 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site. Includes 2 dedicated auth tests: missing `X-API-Key` (422, from FastAPI's own required-header validation) and invalid `X-API-Key` (401, from `verify_api_key`) |
 | Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
 | Groq client (`llm_client.py`) | 2 | Groq SDK client mocked via `MagicMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
@@ -92,6 +95,7 @@ pytest -v
 - Importing `cache.py` triggers real ChromaDB client creation and embedding model load at module level — even fully-mocked tests pay this cost once per test session (~20-90s before the ONNX switch below; a cleaner long-term fix would be lazy-loading these via dependency injection).
 - Pytest's default test discovery picked up root-level manual scripts (`groq_test.py`, etc.) that fire real, unmocked API calls at import time — these aren't test files, they're debug scripts left in the repo root. Fixed with a `pytest.ini` scoping discovery to `tests/` only.
 - Writing a test for the numeric-entity-leak guard surfaced a real edge case: "Mumbai, India" vs "Delhi, India" initially looked like it should *not* be a category mismatch (same country), but Delhi is itself a Union Territory in the guard's state list — so the guard correctly flags it as a mismatch. The guard was right; the first draft of the test was wrong.
+- Adding per-client authentication meant every existing `/chat`/`/stats` test suddenly needed an `X-API-Key` header, or they'd fail with `422` regardless of what they were actually testing. Worth calling out: before this was fixed, tests like "rejects oversized prompt" could in principle pass for the wrong reason (missing-header `422` masking as validation-error `422`) if the header had been left off. Fixed by adding a shared `AUTH_HEADERS` constant used across all endpoint tests.
 
 ## Groq API failure handling
 
@@ -126,7 +130,23 @@ All three paths are covered by dedicated tests.
 **Measured results:**
 - App import memory cost: **218.1 MB** (measured via `psutil`, well within the 512MB free-tier limit)
 - Test suite runtime: **~30-90s → 2.4-4.2s** (an unplanned but welcome side effect — no PyTorch import cost paid per test session anymore)
-- All 39 tests pass unchanged after the swap — same function signature (`embed_text(text: str) -> list[float]`), same normalization behavior, verified explicitly by test
+- All tests pass unchanged after the swap — same function signature (`embed_text(text: str) -> list[float]`), same normalization behavior, verified explicitly by test
+
+## Per-client authentication
+
+`/chat` and `/stats` were previously open to anyone who could reach the server — no identity, no per-client accountability. Added API-key based authentication (not full user accounts/login — this is a gateway service, not something a citizen should need to log into just to ask a question):
+
+- Keys live in `.env` as a single JSON string (`API_KEYS_JSON`), mapping each key to a `client_id` — e.g. `{"testkey123":"org_acme"}`. Kept out of `.env.example` and out of git, consistent with how `GROQ_API_KEY` is already handled.
+- A FastAPI dependency (`app/auth.py`, `verify_api_key`) reads the `X-API-Key` header, looks it up, and either returns the matching `client_id` or raises `401`.
+- **Real finding**: a *missing* header and an *invalid* header return different status codes — `422`, not `401`, when the header is absent entirely. This isn't a bug; FastAPI's `Header(...)` marks the parameter as required and rejects the request during its own validation, before `verify_api_key` ever runs. `401` only fires when a header is present but doesn't match a known key. Both paths are covered by dedicated tests.
+
+**Design decision — stats attribution vs. cache sharing, kept deliberately separate.** The first instinct was to scope the *cache* itself per client, but that would undermine the project's core cost-saving thesis: a generic question asked by one client being answered instantly for another client is the actual source of savings. So:
+- **The semantic cache stays fully shared** across all clients, exactly as before — unaffected by this change.
+- **Only stats attribution is per-client.** The in-memory `stats` dict is now `{"global": {...}, "by_client": {client_id: {...}}}`; every request increments both the global bucket and the calling client's bucket. `/stats` returns only the caller's own bucket — a client can see its own usage, not anyone else's. The `global` bucket is kept (not yet exposed) so a future admin/all-clients view doesn't lose historical data collected before that feature exists.
+
+**Verified manually**, beyond the automated tests: two different API keys (`testkey123`, `testkey456`) hitting `/chat` independently produced fully isolated `/stats` buckets — no cross-contamination of counts between clients.
+
+**Known limitation**: `stats` is an in-memory Python dict — it resets to zero on every server restart or `--reload` trigger, unlike the ChromaDB cache which persists to disk. Fine for local demo/dev use; a real deployment would need this backed by a real store (ties into the "structured logging/observability" roadmap item below).
 
 ## Repo structure
 
@@ -135,11 +155,12 @@ ecollm-proxy/
 ├── gateway/                  # FastAPI cost-optimization gateway
 │   ├── app/
 │   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, validation, error handling, financial analytics
+│   │   ├── auth.py           # API-key → client_id mapping, verify_api_key FastAPI dependency
 │   │   ├── embeddings.py     # fastembed (ONNX) wrapper around all-MiniLM-L6-v2
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
 │   │   ├── llm_client.py     # Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
-│   ├── tests/                 # pytest suite — 39 tests across all modules above
+│   ├── tests/                 # pytest suite — 47 tests across all modules above
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
@@ -171,9 +192,11 @@ cd gateway
 python -m venv venv
 source venv/Scripts/activate      # Windows Git Bash
 pip install -r requirements.txt
-cp .env.example .env              # paste your Groq key
+cp .env.example .env              # paste your Groq key, and set API_KEYS_JSON for client access
 uvicorn app.main:app --reload
 ```
+
+Requests to `/chat` and `/stats` must include a valid `X-API-Key` header matching an entry in `API_KEYS_JSON`; missing the header returns `422`, an unrecognized key returns `401`.
 
 **Running the tests:**
 ```bash
@@ -181,7 +204,7 @@ cd gateway
 pytest -v
 ```
 
-**Web UI:** with the gateway running, visit `http://127.0.0.1:8000/ui`. Voice input/output uses the browser's Web Speech API — works in Chrome and Chromium-based browsers. The departure board shows live query counts, cache hit rate, routing breakdown, and simulated cost savings (tokens and ₹).
+**Web UI:** with the gateway running, visit `http://127.0.0.1:8000/ui`. Voice input/output uses the browser's Web Speech API — works in Chrome and Chromium-based browsers. The departure board shows live query counts, cache hit rate, routing breakdown, and simulated cost savings (tokens and ₹). The UI sends a fixed demo API key by default (see `Per-client authentication` above) — fine for local/demo use, not something to ship as-is to production.
 
 **Assistant** (in a second terminal):
 ```bash
@@ -217,7 +240,9 @@ A free-tier deployment to Render was attempted; the build succeeded after fixing
 
 ## Security note
 
-`/chat` is rate-limited to 10 requests/minute per IP address (via `slowapi`) — a lightweight, honest safeguard against script-based abuse of the free Groq quota, not full production security. It doesn't stop sustained abuse from a single IP staying under the limit, or many IPs acting independently. A real production deployment (e.g. the citizen-service chatbot use case this project targets) would need proper per-client authentication, not per-IP throttling alone. The cache is shared across all visitors rather than partitioned per user/session; the entity-leak and category-mismatch guards mitigate the worst cases of this, but a genuinely sensitive-data deployment would still want per-session cache partitioning as a further safeguard.
+`/chat` and `/stats` now require a valid `X-API-Key` header, mapped to a `client_id` (see "Per-client authentication" above) — a real improvement over the earlier state, where the only protection was IP-based rate limiting. `/chat` is also still rate-limited to 10 requests/minute per IP address (via `slowapi`), kept as a second, independent layer against script-based abuse of the free Groq quota.
+
+This is still not full production security. Keys are currently a flat list in `.env`, not rotatable or revocable without a redeploy; there's no key-issuance flow; and the demo web UI ships with a hardcoded key visible to anyone who opens dev tools. The cache itself remains shared across all clients rather than partitioned — a deliberate choice (see "Per-client authentication" above) that preserves the project's cost-saving value proposition, with the entity-leak and category-mismatch guards mitigating the worst cases of cross-client leakage on identifier-bearing prompts.
 
 ## Known presentation gap (unresolved)
 
@@ -250,6 +275,8 @@ Documented here deliberately — these are genuine engineering findings, not jus
 **11. A live, real false-positive cache hit found through manual use, not the benchmark suite.** During ordinary testing (unrelated to the eval dataset), "what is capital of punjab india" and "what is the capital of punjab pakistan" scored 0.95 similarity and the cache incorrectly returned "Chandigarh" for both — despite the numeric entity-leak guard, since neither prompt contained digits. This is a direct, live instance of the exact threshold-overlap risk the project's own benchmark had already predicted in the abstract, now demonstrated concretely with a genuinely wrong, embarrassing answer. Fixed with a curated category-mismatch guard covering countries and Indian states/UTs (see "Cache safety mechanisms" above), with the guard's real remaining gaps (negation, antonyms, out-of-list entities) documented rather than assumed closed. **Lesson:** a benchmark dataset, however well designed, only tests what its author thought to include — ordinary, unscripted use of a finished system continues to surface real failure modes a fixed test suite won't catch, and finding one late is far better than a user finding it first.
 
 **12. Pytest's default discovery picked up manual debug scripts with live API calls.** Running `pytest` from the project root collected `groq_test.py` — a manual script, not a test file — which fired a real (and in this case failing) Groq API call during test *collection*, before any actual test ran. Fixed by adding a `pytest.ini` that scopes discovery to `tests/` only. **Lesson:** filename conventions (`*_test.py`) that look like a safe pattern can accidentally sweep up unrelated scripts once a real test suite exists alongside them.
+
+**13. `/chat` crashed with a 500 when a client omitted `session_id`.** `store_in_cache()` passed `session_id` straight into ChromaDB's `metadatas` dict. Since `session_id` is optional in the API contract (`ChatRequest.session_id: str | None = None`), omitting it means Python passes `None` — and ChromaDB's metadata only accepts `str`/`int`/`float`/`bool`, so any `None` value raised `TypeError: argument 'metadatas': Cannot convert Python object to MetadataValue`, surfacing as an unhandled `500`. This had gone undetected because the automated tests mock `store_in_cache` entirely (never touching real ChromaDB), and the browser UI always sends a real UUID from `localStorage` — it only showed up testing the raw API directly with `curl`, deliberately omitting the optional field. Fixed by falling back to an empty string (`session_id or ""`) before the value reaches ChromaDB; separately checked that `check_cache()`'s session-matching logic never treats an empty string as a valid match against a real session ID, so the fix doesn't introduce a new false-match bug. **Lesson:** a field marked optional in a Pydantic model is only actually safe to omit if every downstream consumer of that field has been checked against receiving `None` — "optional in the schema" and "safe to omit everywhere it's used" are not the same guarantee.
 
 ## Benchmark methodology and results
 
@@ -289,18 +316,20 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (39 tests, all mocked, covers every module)
+- [x] Automated pytest suite (47 tests, all mocked, covers every module)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
+- [x] Per-client authentication for production-grade abuse protection (API-key based, per-client stats attribution, shared cache preserved)
 - [ ] Live deployment against the fixed memory footprint — next step
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
 - [ ] Multilingual support — scoped, not yet built into the web UI
 - [ ] General negation/antonym false-positive protection (currently only geography is guarded)
 - [ ] Per-session cache isolation (currently one global cache shared by all users)
-- [ ] Structured logging/observability (only `/stats` exists; no log files for post-hoc debugging)
-- [ ] Per-client authentication for production-grade abuse protection
+- [ ] Structured logging/observability (only `/stats` exists; no log files for post-hoc debugging; also needed to make per-client stats survive a server restart)
+- [ ] Admin/all-clients stats view (the `global` bucket already exists internally, not yet exposed via any endpoint)
+- [ ] Real API-key issuance/rotation/revocation flow (currently a flat list in `.env`)
 - [ ] Consistent type hints across files
 - [ ] CI/CD (GitHub Actions running tests on push)
 - [ ] API versioning (`/v1/chat`)
