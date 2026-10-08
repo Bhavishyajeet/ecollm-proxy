@@ -47,9 +47,12 @@ User (voice or text)
                               └─► Routing heuristic (regex + length threshold)
                                     ├─► code/math/long → Groq openai/gpt-oss-120b ("heavy")
                                     └─► otherwise → Groq openai/gpt-oss-20b ("standard")
-                                    (Groq failures — rate limits, timeouts, connection errors,
-                                     auth errors — are caught and mapped to appropriate HTTP
-                                     status codes rather than crashing the request.
+                                    (Calls Groq via an async client, awaited inside the async
+                                     /chat handler — a cache hit for one client is never blocked
+                                     behind another client's in-flight Groq call. Groq failures —
+                                     rate limits, timeouts, connection errors, auth errors — are
+                                     caught and mapped to appropriate HTTP status codes rather
+                                     than crashing the request.
                                      Answer stored back into cache either way, with a timestamp;
                                      every request updates live counters — including tokens and
                                      simulated ₹ saved — both globally and per-client, exposed at
@@ -82,7 +85,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 | `check_cache` / `store_in_cache` (`cache.py`) | 5 | ChromaDB and the embedding model fully mocked via `pytest-mock` |
 | `/chat`, `/stats` endpoints (`main.py`) | 12 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site. Includes 2 dedicated auth tests: missing `X-API-Key` (422, from FastAPI's own required-header validation) and invalid `X-API-Key` (401, from `verify_api_key`) |
 | Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
-| Groq client (`llm_client.py`) | 2 | Groq SDK client mocked via `MagicMock` |
+| Groq client (`llm_client.py`) | 2 | Async client, run via `pytest.mark.asyncio` — the real `.create()` call is mocked; `unittest.mock` auto-detects the target is async and substitutes an `AsyncMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
 
 Run with:
@@ -96,6 +99,7 @@ pytest -v
 - Pytest's default test discovery picked up root-level manual scripts (`groq_test.py`, etc.) that fire real, unmocked API calls at import time — these aren't test files, they're debug scripts left in the repo root. Fixed with a `pytest.ini` scoping discovery to `tests/` only.
 - Writing a test for the numeric-entity-leak guard surfaced a real edge case: "Mumbai, India" vs "Delhi, India" initially looked like it should *not* be a category mismatch (same country), but Delhi is itself a Union Territory in the guard's state list — so the guard correctly flags it as a mismatch. The guard was right; the first draft of the test was wrong.
 - Adding per-client authentication meant every existing `/chat`/`/stats` test suddenly needed an `X-API-Key` header, or they'd fail with `422` regardless of what they were actually testing. Worth calling out: before this was fixed, tests like "rejects oversized prompt" could in principle pass for the wrong reason (missing-header `422` masking as validation-error `422`) if the header had been left off. Fixed by adding a shared `AUTH_HEADERS` constant used across all endpoint tests.
+- Migrating `ask_groq` to an async function initially broke its two dedicated tests with `TypeError: 'coroutine' object is not subscriptable` — calling an async function without `await` returns an unstarted coroutine object, not its result. Fixed by marking both tests `@pytest.mark.asyncio` and awaiting the call. Separately, the endpoint-level tests that mock `ask_groq` through `app.main` needed no changes at all — `unittest.mock` detected the patched target was now async and transparently used an `AsyncMock`.
 
 ## Groq API failure handling
 
@@ -148,6 +152,14 @@ All three paths are covered by dedicated tests.
 
 **Known limitation**: `stats` is an in-memory Python dict — it resets to zero on every server restart or `--reload` trigger, unlike the ChromaDB cache which persists to disk. Fine for local demo/dev use; a real deployment would need this backed by a real store (ties into the "structured logging/observability" roadmap item below).
 
+## Async Groq client (event-loop blocking fix)
+
+`/chat` is defined `async def`, which only delivers FastAPI's concurrency benefit if every I/O call inside it is actually awaited. It wasn't: `ask_groq()` used the synchronous `Groq` client and was called with no `await`. A synchronous network call made from inside an async function still blocks — it doesn't become non-blocking just because the surrounding function is `async def`. Every real Groq call (hundreds of ms to several seconds) froze the entire event loop, so the server could not serve *any* other request in that window — not even an instant cache hit for a completely different client.
+
+**The fix:** switched `llm_client.py` from `Groq` to `AsyncGroq`, made `ask_groq()` `async def`, and awaited the `.create()` call. Added `await` at the single call site in `main.py`. Verified the async client against the real API with a small standalone script (`test_async_groq.py`, kept in the repo alongside the existing `groq_test.py` debug script, both excluded from pytest by `pytest.ini`) before touching the real module.
+
+**Measured proof, not just a theoretical fix:** fired a slow prompt (guaranteed cache miss, real Groq call) and a cache-hit prompt back-to-back, concurrently. The slow request measured **3.99s**; the cache-hit request, running while the slow one was still in flight, completed in **0.026s**. Before the fix, the cache hit would have queued behind the slow request's blocking call.
+
 ## Repo structure
 
 ```
@@ -158,7 +170,7 @@ ecollm-proxy/
 │   │   ├── auth.py           # API-key → client_id mapping, verify_api_key FastAPI dependency
 │   │   ├── embeddings.py     # fastembed (ONNX) wrapper around all-MiniLM-L6-v2
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
-│   │   ├── llm_client.py     # Groq API client, standard/heavy model selection
+│   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
 │   ├── tests/                 # pytest suite — 47 tests across all modules above
 │   ├── static/
@@ -169,6 +181,7 @@ ecollm-proxy/
 │   │   ├── run_benchmark.py  # runs the eval set through /chat, records results
 │   │   └── results_run*.csv  # benchmark output, one file per run
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
+│   ├── test_async_groq.py    # manual standalone script verifying AsyncGroq against the real API (excluded from pytest)
 │   ├── .env.example
 │   ├── pytest.ini            # scopes test discovery to tests/, avoiding manual debug scripts
 │   └── requirements.txt
@@ -242,7 +255,7 @@ A free-tier deployment to Render was attempted; the build succeeded after fixing
 
 `/chat` and `/stats` now require a valid `X-API-Key` header, mapped to a `client_id` (see "Per-client authentication" above) — a real improvement over the earlier state, where the only protection was IP-based rate limiting. `/chat` is also still rate-limited to 10 requests/minute per IP address (via `slowapi`), kept as a second, independent layer against script-based abuse of the free Groq quota.
 
-This is still not full production security. Keys are currently a flat list in `.env`, not rotatable or revocable without a redeploy; there's no key-issuance flow; and the demo web UI ships with a hardcoded key visible to anyone who opens dev tools. The cache itself remains shared across all clients rather than partitioned — a deliberate choice (see "Per-client authentication" above) that preserves the project's cost-saving value proposition, with the entity-leak and category-mismatch guards mitigating the worst cases of cross-client leakage on identifier-bearing prompts.
+This is still not full production security. Keys are currently a flat list in `.env`, not rotatable or revocable without a redeploy; there's no key-issuance flow; and the demo web UI ships with a hardcoded key visible to anyone who opens dev tools. The rate limiter is also still per-IP, not per-client — two clients behind the same IP share a limit, and a single client spread across IPs could exceed its intended quota; a per-`client_id` limiter is a natural next step now that `client_id` is available at the dependency layer. The cache itself remains shared across all clients rather than partitioned — a deliberate choice (see "Per-client authentication" above) that preserves the project's cost-saving value proposition, with the entity-leak and category-mismatch guards mitigating the worst cases of cross-client leakage on identifier-bearing prompts.
 
 ## Known presentation gap (unresolved)
 
@@ -277,6 +290,8 @@ Documented here deliberately — these are genuine engineering findings, not jus
 **12. Pytest's default discovery picked up manual debug scripts with live API calls.** Running `pytest` from the project root collected `groq_test.py` — a manual script, not a test file — which fired a real (and in this case failing) Groq API call during test *collection*, before any actual test ran. Fixed by adding a `pytest.ini` that scopes discovery to `tests/` only. **Lesson:** filename conventions (`*_test.py`) that look like a safe pattern can accidentally sweep up unrelated scripts once a real test suite exists alongside them.
 
 **13. `/chat` crashed with a 500 when a client omitted `session_id`.** `store_in_cache()` passed `session_id` straight into ChromaDB's `metadatas` dict. Since `session_id` is optional in the API contract (`ChatRequest.session_id: str | None = None`), omitting it means Python passes `None` — and ChromaDB's metadata only accepts `str`/`int`/`float`/`bool`, so any `None` value raised `TypeError: argument 'metadatas': Cannot convert Python object to MetadataValue`, surfacing as an unhandled `500`. This had gone undetected because the automated tests mock `store_in_cache` entirely (never touching real ChromaDB), and the browser UI always sends a real UUID from `localStorage` — it only showed up testing the raw API directly with `curl`, deliberately omitting the optional field. Fixed by falling back to an empty string (`session_id or ""`) before the value reaches ChromaDB; separately checked that `check_cache()`'s session-matching logic never treats an empty string as a valid match against a real session ID, so the fix doesn't introduce a new false-match bug. **Lesson:** a field marked optional in a Pydantic model is only actually safe to omit if every downstream consumer of that field has been checked against receiving `None` — "optional in the schema" and "safe to omit everywhere it's used" are not the same guarantee.
+
+**14. `/chat` being `async def` did not make the Groq call non-blocking.** `ask_groq()` used the synchronous `Groq` client, called with no `await`, inside the async `/chat` handler. A blocking network call doesn't become non-blocking just because the function wrapping it is declared `async def` — the entire event loop froze for the duration of every real Groq call (hundreds of ms to several seconds), during which the server could not serve any other request, including an instant cache hit for a completely different client. Found by reasoning through what `async def` actually guarantees (nothing, unless every I/O call inside is awaited), not by observing a failure in normal use — single-user local testing never surfaces this, since there's no second request competing for the blocked event loop. Fixed by switching to `AsyncGroq` and awaiting the call (see "Async Groq client" above). Verified with a concurrency test, not just a passing test suite: a slow Groq call (3.99s) and a concurrent cache-hit request (0.026s) were fired back-to-back, and the cache hit completed immediately rather than queuing behind the slow request. **Lesson:** `async def` is a syntax requirement for using `await`, not a guarantee of concurrency by itself — a synchronous call anywhere inside an async function blocks exactly as it would outside one, and this class of bug is invisible under single-request manual testing.
 
 ## Benchmark methodology and results
 
@@ -321,7 +336,9 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
 - [x] Per-client authentication for production-grade abuse protection (API-key based, per-client stats attribution, shared cache preserved)
+- [x] Async Groq client — fixed event-loop blocking so a slow Groq call no longer stalls other clients' requests (measured: 3.99s blocking call vs 0.026s concurrent cache hit)
 - [ ] Live deployment against the fixed memory footprint — next step
+- [ ] Per-client rate limiting (currently per-IP via slowapi; `client_id` is already available at the auth dependency layer, not yet wired into the limiter key)
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
 - [ ] Multilingual support — scoped, not yet built into the web UI
