@@ -141,3 +141,17 @@ def test_chat_invalid_api_key_returns_401():
         headers={"X-API-Key": "not-a-real-key"},
     )
     assert response.status_code == 401
+
+def test_chat_rate_limit_is_per_client(mocker):
+    mocker.patch.dict("app.auth.API_KEYS", {"keyA": "client_a", "keyB": "client_b"})
+    mocker.patch("app.main.check_cache", return_value=(True, "cached", 0.99))
+
+    headers_a = {"X-API-Key": "keyA"}
+    headers_b = {"X-API-Key": "keyB"}
+    body = {"prompt": "hello there"}
+
+    for _ in range(10):
+        assert client.post("/chat", json=body, headers=headers_a).status_code == 200
+
+    assert client.post("/chat", json=body, headers=headers_a).status_code == 429
+    assert client.post("/chat", json=body, headers=headers_b).status_code == 200
