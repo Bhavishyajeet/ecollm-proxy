@@ -6,7 +6,6 @@ from app.llm_client import ask_groq
 from app.router import needs_heavy_model
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from app.auth import verify_api_key
 
@@ -34,7 +33,11 @@ USD_TO_INR = 83
 ASSUMED_COMPLETION_TOKENS = 150
 
 app = FastAPI()
-limiter = Limiter(key_func=get_remote_address)
+def get_client_key(request: Request) -> str:
+    return getattr(request.state, "client_id", "NOT SET")
+
+
+limiter = Limiter(key_func=get_client_key)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.mount("/ui", StaticFiles(directory="static", html=True), name="ui")
