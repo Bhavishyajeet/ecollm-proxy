@@ -1,3 +1,5 @@
+import logging
+
 from fastapi.testclient import TestClient
 from app.main import app
 import groq
@@ -176,7 +178,6 @@ def test_stats_are_isolated_per_client(mocker):
     assert stats_b["total_requests"] == 1
     assert stats_b["cache_hits"] == 1
 
-import logging
 
 
 def test_failed_auth_is_logged_without_leaking_key(caplog):
