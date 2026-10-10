@@ -155,3 +155,23 @@ def test_chat_rate_limit_is_per_client(mocker):
 
     assert client.post("/chat", json=body, headers=headers_a).status_code == 429
     assert client.post("/chat", json=body, headers=headers_b).status_code == 200
+
+def test_stats_are_isolated_per_client(mocker):
+    mocker.patch.dict("app.auth.API_KEYS", {"keyS1": "stats_a", "keyS2": "stats_b"})
+    mocker.patch("app.main.check_cache", return_value=(True, "cached", 0.99))
+
+    headers_a = {"X-API-Key": "keyS1"}
+    headers_b = {"X-API-Key": "keyS2"}
+    body = {"prompt": "hello there"}
+
+    for _ in range(3):
+        assert client.post("/chat", json=body, headers=headers_a).status_code == 200
+    assert client.post("/chat", json=body, headers=headers_b).status_code == 200
+
+    stats_a = client.get("/stats", headers=headers_a).json()
+    stats_b = client.get("/stats", headers=headers_b).json()
+
+    assert stats_a["total_requests"] == 3
+    assert stats_a["cache_hits"] == 3
+    assert stats_b["total_requests"] == 1
+    assert stats_b["cache_hits"] == 1
