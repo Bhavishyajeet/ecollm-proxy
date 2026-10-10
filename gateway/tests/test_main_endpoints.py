@@ -175,3 +175,21 @@ def test_stats_are_isolated_per_client(mocker):
     assert stats_a["cache_hits"] == 3
     assert stats_b["total_requests"] == 1
     assert stats_b["cache_hits"] == 1
+
+import logging
+
+
+def test_failed_auth_is_logged_without_leaking_key(caplog):
+    secret_guess = "super-secret-wrong-key"
+
+    with caplog.at_level(logging.WARNING, logger="app.auth"):
+        response = client.post(
+            "/chat",
+            json={"prompt": "hi"},
+            headers={"X-API-Key": secret_guess},
+        )
+
+    assert response.status_code == 401
+    assert "Failed auth attempt" in caplog.text
+    assert f"key_length={len(secret_guess)}" in caplog.text
+    assert secret_guess not in caplog.text

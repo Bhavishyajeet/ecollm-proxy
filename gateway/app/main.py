@@ -7,7 +7,13 @@ from app.router import needs_heavy_model
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+import logging
 from app.auth import verify_api_key
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 def _new_stats_bucket() -> dict:
     return {
