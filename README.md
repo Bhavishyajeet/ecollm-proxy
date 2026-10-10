@@ -32,7 +32,7 @@ User (voice or text)
                               │
                               ├─► Input validation (reject empty/whitespace-only/oversized prompts)
                               │
-                              ├─► Rate limit check (10 requests/minute per IP)
+                              ├─► Rate limit check (10 requests/minute per client_id)
                               │
                               ├─► Time-sensitive keyword check → bypass cache entirely if matched
                               │
@@ -65,7 +65,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 - **Time-sensitive keyword bypass**: prompts containing terms like "today," "current," "wait time," "status," or "deadline" skip the cache entirely, since their correct answer can change without the wording itself changing.
 - **TTL (time-to-live) expiry**: every cached answer is timestamped; entries older than a configurable window (6 hours by default — a placeholder pending tuning against real-world usage patterns) are treated as stale and re-answered fresh.
-- **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents Citizen A's answer about their specific application/passport ID from being served to Citizen B, who asked a structurally identical question with a different ID.
+- **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents User A's answer about their specific application/account ID from being served to User B, who asked a structurally identical question with a different ID.
 - **Category-mismatch guard**: a curated word-list check for commonly-confused proper nouns that carry no digits (so the numeric guard above can't catch them) — currently covering ~20 major countries and all Indian states/UTs. If the new and cached prompts reference *different* members of the same category (e.g. "capital of Punjab, **India**" vs "capital of Punjab, **Pakistan**"), the cache hit is rejected even at very high similarity (0.95 in the case that surfaced this bug).
 
 **Honest limitation, stated plainly rather than glossed over**: the category-mismatch guard is a curated list, not real Named Entity Recognition — it only catches confusions among terms explicitly included. Real gaps that remain open, found through direct testing, not left as a hidden assumption:
@@ -77,13 +77,13 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 ## Automated test suite
 
-47 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+50 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
-| Cache safety guards (`cache.py`) | 10 | Pure function tests — real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
-| `check_cache` / `store_in_cache` (`cache.py`) | 5 | ChromaDB and the embedding model fully mocked via `pytest-mock` |
-| `/chat`, `/stats` endpoints (`main.py`) | 12 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site. Includes 2 dedicated auth tests: missing `X-API-Key` (422, from FastAPI's own required-header validation) and invalid `X-API-Key` (401, from `verify_api_key`) |
+| Cache safety guards (`cache.py`) | 17 | Pure function tests — numeric-entity, category-mismatch, time-sensitive-keyword, antonym and negation-prefix guards; real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
+| `check_cache` / `store_in_cache` (`cache.py`) | 9 | ChromaDB and the embedding model fully mocked via `pytest-mock`. Includes 4 session-isolation tests for identifier-bearing prompts |
+| `/chat`, `/stats` endpoints (`main.py`) | 16 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site. Includes auth tests (missing `X-API-Key` → 422 from FastAPI's own required-header validation, invalid → 401 from `verify_api_key`), a per-client rate-limit test, a per-client stats-isolation test, and a `caplog` test that a failed auth is logged without leaking the key |
 | Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
 | Groq client (`llm_client.py`) | 2 | Async client, run via `pytest.mark.asyncio` — the real `.create()` call is mocked; `unittest.mock` auto-detects the target is async and substitutes an `AsyncMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
@@ -95,6 +95,9 @@ pytest -v
 ```
 
 **Real findings from building this suite:**
+- **Rate-limiter state leaks between tests.** slowapi's counters are in-process memory, and `/chat` allows 10 requests/minute per client. Most endpoint tests share one key, so a suite that grows past ~10 `/chat` calls would start failing with 429s for reasons unrelated to what each test checks. `tests/conftest.py` now has an autouse fixture calling `limiter.reset()` before every test. Before relying on it, `reset()` was verified with a standalone script: the 11th call returned 429, and the next call after `reset()` returned 200. Note: a single passing run does not prove the fixture is active (it would pass with or without it while the suite is small), so the fixture is a safety net rather than something a test currently depends on.
+- **The older endpoint tests still depend on a real `.env`.** `AUTH_HEADERS` hardcodes `testkey123`, which only exists because `API_KEYS_JSON` is set in the developer's local `.env`. On a clean machine or in CI the old endpoint tests would fail with 401 for the wrong reason. The newer tests avoid this by patching `app.auth.API_KEYS` with `patch.dict` and using unique client IDs. Migrating the older tests is an open item and a prerequisite for CI/CD.
+- **Suite runtime varies a lot.** Measured runs ranged from 12.2s (first, cold run) to 0.5s (warm). Any single number quoted for the suite's speed is only meaningful with that cold/warm distinction attached.
 - Importing `cache.py` triggers real ChromaDB client creation and embedding model load at module level — even fully-mocked tests pay this cost once per test session (~20-90s before the ONNX switch below; a cleaner long-term fix would be lazy-loading these via dependency injection).
 - Pytest's default test discovery picked up root-level manual scripts (`groq_test.py`, etc.) that fire real, unmocked API calls at import time — these aren't test files, they're debug scripts left in the repo root. Fixed with a `pytest.ini` scoping discovery to `tests/` only.
 - Writing a test for the numeric-entity-leak guard surfaced a real edge case: "Mumbai, India" vs "Delhi, India" initially looked like it should *not* be a category mismatch (same country), but Delhi is itself a Union Territory in the guard's state list — so the guard correctly flags it as a mismatch. The guard was right; the first draft of the test was wrong.
@@ -138,7 +141,7 @@ All three paths are covered by dedicated tests.
 
 ## Per-client authentication
 
-`/chat` and `/stats` were previously open to anyone who could reach the server — no identity, no per-client accountability. Added API-key based authentication (not full user accounts/login — this is a gateway service, not something a citizen should need to log into just to ask a question):
+`/chat` and `/stats` were previously open to anyone who could reach the server — no identity, no per-client accountability. Added API-key based authentication (not full user accounts/login — this is a gateway service, not something an end user should need to log into just to ask a question):
 
 - Keys live in `.env` as a single JSON string (`API_KEYS_JSON`), mapping each key to a `client_id` — e.g. `{"testkey123":"org_acme"}`. Kept out of `.env.example` and out of git, consistent with how `GROQ_API_KEY` is already handled.
 - A FastAPI dependency (`app/auth.py`, `verify_api_key`) reads the `X-API-Key` header, looks it up, and either returns the matching `client_id` or raises `401`.
@@ -151,6 +154,42 @@ All three paths are covered by dedicated tests.
 **Verified manually**, beyond the automated tests: two different API keys (`testkey123`, `testkey456`) hitting `/chat` independently produced fully isolated `/stats` buckets — no cross-contamination of counts between clients.
 
 **Known limitation**: `stats` is an in-memory Python dict — it resets to zero on every server restart or `--reload` trigger, unlike the ChromaDB cache which persists to disk. Fine for local demo/dev use; a real deployment would need this backed by a real store (ties into the "structured logging/observability" roadmap item below).
+
+## Per-client rate limiting
+
+`/chat` was limited to 10 requests/minute per **IP** (slowapi's `get_remote_address`). That has two failure modes once clients are authenticated: two clients behind the same IP share one quota, and one client spread across several IPs gets several quotas. The limiter key is now the authenticated `client_id`.
+
+**The design question, answered by experiment rather than assumption.** slowapi's `key_func` only receives the `request`, while `client_id` is produced by a FastAPI dependency (`Depends(verify_api_key)`). Whether that works depends on which runs first, the dependency or the limiter decorator's wrapper. Instead of guessing, a standalone script (`gateway/test_limiter_order.py`, a tiny FastAPI app with print statements in the dependency, the `key_func` and the endpoint) showed the order on every request:
+
+```
+DEP RAN -> KEY_FUNC RAN -> ENDPOINT RAN        (requests 1 and 2)
+DEP RAN -> KEY_FUNC RAN                        (request 3: 429, endpoint never ran)
+```
+
+FastAPI resolves dependencies before calling the endpoint, and slowapi's wrapper lives *inside* that call, so the dependency has already run by the time `key_func` does. `verify_api_key` therefore stores `request.state.client_id`, and `get_client_key` in `main.py` reads it.
+
+**Verified live, not just in tests:** with two real keys against the running server, `testkey123` got `200` for requests 1-10 and `429` on the 11th, and `testkey456` got `200` immediately afterwards. An automated version, `test_chat_rate_limit_is_per_client`, patches `API_KEYS` and checks the same behaviour with a mocked cache.
+
+**Known limitations, stated plainly:**
+- **Invalid or missing keys are not rate limited.** They fail inside the dependency (401/422), so the limiter's wrapper never runs. The upside is that junk keys cannot create junk buckets; the downside is that brute-force guessing of API keys is not throttled by this mechanism. A separate mechanism (for example an IP-based limit applied only to failed auths) would be needed.
+- **No-`client_id` fallback is a shared bucket.** If a request ever reached the limiter without a `client_id`, `get_client_key` returns the literal string `"NOT SET"`, and all such traffic would share one bucket. Not reachable today (both endpoints are authenticated), but it would matter if an unauthenticated endpoint were ever rate limited.
+- **Only "different clients, same IP" was tested live.** "One client across many IPs" is covered by design (the key is no longer the IP) but was not exercised with multiple real IPs.
+- **Counters are in process memory.** With several workers or instances each would keep its own counters, so the effective limit would be multiplied. Needs a shared store such as Redis.
+
+## Failed-auth logging
+
+A request with a wrong API key used to produce only a bare `401` line from uvicorn, with no record of who tried or how often. `verify_api_key` now logs a `WARNING` through Python's standard `logging` module on every 401:
+
+```
+2026-10-10 11:56:49,967 WARNING app.auth: Failed auth attempt from ip=127.0.0.1, key_length=8
+```
+
+- **Only the client IP and the key's length are logged, never any character of the key.** Even a short prefix of a rejected key can reveal how close a guess was to a valid one, and logs are usually less protected than `.env`.
+- `request.client` can be `None` behind some proxies, so the IP falls back to `"unknown"`.
+- `logging.basicConfig(level=INFO, ...)` was added in `main.py` so application loggers share one timestamped format under uvicorn.
+- **Verified both ways:** a wrong key produced the warning; a valid key produced none. A `caplog` test asserts that the warning fires and that the guessed key string never appears in the captured log text.
+
+**Limitation:** this makes brute-force attempts *visible*, it does not stop them (see the rate limiting section above: the dependency fails before the limiter runs). Logs are also written to the terminal only. Persistent, structured log files remain on the roadmap.
 
 ## Async Groq client (event-loop blocking fix)
 
@@ -167,12 +206,13 @@ ecollm-proxy/
 ├── gateway/                  # FastAPI cost-optimization gateway
 │   ├── app/
 │   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, validation, error handling, financial analytics
-│   │   ├── auth.py           # API-key → client_id mapping, verify_api_key FastAPI dependency
+│   │   ├── auth.py           # API-key → client_id mapping, verify_api_key FastAPI dependency, failed-auth logging
 │   │   ├── embeddings.py     # fastembed (ONNX) wrapper around all-MiniLM-L6-v2
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
 │   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
-│   ├── tests/                 # pytest suite — 47 tests across all modules above
+│   ├── tests/                 # pytest suite — 50 tests across all modules above
+│   │   └── conftest.py       # autouse fixture: resets the rate limiter before every test
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
@@ -182,6 +222,7 @@ ecollm-proxy/
 │   │   └── results_run*.csv  # benchmark output, one file per run
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
 │   ├── test_async_groq.py    # manual standalone script verifying AsyncGroq against the real API (excluded from pytest)
+│   ├── test_limiter_order.py # manual standalone script proving FastAPI runs Depends before slowapi's key_func (excluded from pytest)
 │   ├── .env.example
 │   ├── pytest.ini            # scopes test discovery to tests/, avoiding manual debug scripts
 │   └── requirements.txt
@@ -253,13 +294,14 @@ A free-tier deployment to Render was attempted; the build succeeded after fixing
 
 ## Security note
 
-`/chat` and `/stats` now require a valid `X-API-Key` header, mapped to a `client_id` (see "Per-client authentication" above) — a real improvement over the earlier state, where the only protection was IP-based rate limiting. `/chat` is also still rate-limited to 10 requests/minute per IP address (via `slowapi`), kept as a second, independent layer against script-based abuse of the free Groq quota.
+`/chat` and `/stats` require a valid `X-API-Key` header, mapped to a `client_id` (see "Per-client authentication" above). `/chat` is rate limited to 10 requests/minute **per client** (see "Per-client rate limiting"), as a second, independent layer against abuse of the free Groq quota. Failed authentication attempts are logged with IP and key length (see "Failed-auth logging").
 
-This is still not full production security. Keys are currently a flat list in `.env`, not rotatable or revocable without a redeploy; there's no key-issuance flow; and the demo web UI ships with a hardcoded key visible to anyone who opens dev tools. The rate limiter is also still per-IP, not per-client — two clients behind the same IP share a limit, and a single client spread across IPs could exceed its intended quota; a per-`client_id` limiter is a natural next step now that `client_id` is available at the dependency layer. The cache itself remains shared across all clients rather than partitioned — a deliberate choice (see "Per-client authentication" above) that preserves the project's cost-saving value proposition, with the entity-leak and category-mismatch guards mitigating the worst cases of cross-client leakage on identifier-bearing prompts.
-
-## Known presentation gap (unresolved)
-
-An external review correctly noted that this project, in its current form, still leans toward reading as a developer tool in places (API docs, terminal-first workflows) rather than a purely citizen-facing service. The web UI and its cost-savings dashboard are a partial answer to this; a fuller presentation would frame any remaining terminal/admin tooling explicitly as backend infrastructure for government operators, not something an end citizen ever sees.
+This is still not full production security:
+- **Keys are plaintext in `.env`**, not hashed, and not rotatable or revocable without a redeploy. There is no key-issuance flow.
+- **The demo web UI ships a hardcoded key** that anyone can read in dev tools.
+- **Failed auths are logged but not throttled**, so key guessing is observable but not blocked.
+- **All state is in-process memory**: the stats dict and the rate limiter's counters reset on restart and would not be shared across multiple workers or instances.
+- The semantic cache is shared across all clients by design (see "Per-client authentication"). That preserves the cost-saving value of the project; the entity-leak and category-mismatch guards mitigate the worst cases of cross-client leakage on identifier-bearing prompts.
 
 ## Real issues hit and fixed during development
 
@@ -292,6 +334,16 @@ Documented here deliberately — these are genuine engineering findings, not jus
 **13. `/chat` crashed with a 500 when a client omitted `session_id`.** `store_in_cache()` passed `session_id` straight into ChromaDB's `metadatas` dict. Since `session_id` is optional in the API contract (`ChatRequest.session_id: str | None = None`), omitting it means Python passes `None` — and ChromaDB's metadata only accepts `str`/`int`/`float`/`bool`, so any `None` value raised `TypeError: argument 'metadatas': Cannot convert Python object to MetadataValue`, surfacing as an unhandled `500`. This had gone undetected because the automated tests mock `store_in_cache` entirely (never touching real ChromaDB), and the browser UI always sends a real UUID from `localStorage` — it only showed up testing the raw API directly with `curl`, deliberately omitting the optional field. Fixed by falling back to an empty string (`session_id or ""`) before the value reaches ChromaDB; separately checked that `check_cache()`'s session-matching logic never treats an empty string as a valid match against a real session ID, so the fix doesn't introduce a new false-match bug. **Lesson:** a field marked optional in a Pydantic model is only actually safe to omit if every downstream consumer of that field has been checked against receiving `None` — "optional in the schema" and "safe to omit everywhere it's used" are not the same guarantee.
 
 **14. `/chat` being `async def` did not make the Groq call non-blocking.** `ask_groq()` used the synchronous `Groq` client, called with no `await`, inside the async `/chat` handler. A blocking network call doesn't become non-blocking just because the function wrapping it is declared `async def` — the entire event loop froze for the duration of every real Groq call (hundreds of ms to several seconds), during which the server could not serve any other request, including an instant cache hit for a completely different client. Found by reasoning through what `async def` actually guarantees (nothing, unless every I/O call inside is awaited), not by observing a failure in normal use — single-user local testing never surfaces this, since there's no second request competing for the blocked event loop. Fixed by switching to `AsyncGroq` and awaiting the call (see "Async Groq client" above). Verified with a concurrency test, not just a passing test suite: a slow Groq call (3.99s) and a concurrent cache-hit request (0.026s) were fired back-to-back, and the cache hit completed immediately rather than queuing behind the slow request. **Lesson:** `async def` is a syntax requirement for using `await`, not a guarantee of concurrency by itself — a synchronous call anywhere inside an async function blocks exactly as it would outside one, and this class of bug is invisible under single-request manual testing.
+
+**15. A 429 alone does not prove which bucket is being counted.** While wiring the rate limiter to `client_id`, the first standalone run returned a 429 on the third request and looked like success, but that would have happened even if every request had landed in one shared `"NOT SET"` bucket, because the `key_func` could have run before the dependency set `client_id`. Only the print order (`DEP RAN` before `KEY_FUNC RAN`) and then the printed key value (`KEY_FUNC RAN -> alice` / `-> bob`) proved the design. A later run also showed output with no `->` in it at all: the server was still running the old file, because it had not been restarted after the edit. **Lesson:** a test result is only evidence for the thing it distinguishes. If two different hypotheses would produce the same output, the output proves neither. And always confirm the running process is actually running the code you just edited.
+
+**16. Invalid API keys were invisible and sit outside the rate limiter.** A wrong key returned `401` with no log entry, and (found while building #15) it never reaches the limiter at all, since the dependency raises first. Added failed-auth logging (IP and key length only, never key characters), verified by a `caplog` test that asserts the guessed key never appears in log text. **Lesson:** logging a rejected credential is itself a leak risk; decide what is safe to record before writing the log line. Logging also only gives visibility, it does not give protection.
+
+**17. `logging.basicConfig(level=INFO)` made a third-party library start printing.** Right after enabling application logging, the terminal began showing `INFO httpx: HTTP Request: POST https://api.groq.com/...` for every Groq call. `basicConfig` configures the *root* logger, so INFO messages from every library (here `httpx`, used inside the Groq SDK) now propagated into the app's output. Harmless today (no secret in the URL), but a library's INFO line could contain something sensitive tomorrow. Fixed by pinning `logging.getLogger("httpx")` to `WARNING`. Observed: the line appeared before the fix and was absent after for a fresh prompt. **Lesson:** turning on logging globally changes what *every* dependency is allowed to say, not just your own code.
+
+**18. `"status"` is in the time-sensitive keyword list, so many identifier-style queries skip the cache entirely.** Found while reviewing how the session-isolation logic interacts with the keyword bypass: a prompt such as "what is the status of application 12345" contains `"status"`, so `check_cache` bypasses the cache *before* any numeric-entity or session logic runs. That is safe (a bypass can only cause a miss, never a wrong hit) but it means the identifier-guard paths are exercised by fewer real prompts than the code suggests, and those queries never save any cost. **Lesson:** guards that run in sequence can shadow each other; test the later guard with inputs that actually get past the earlier one.
+
+**19. The wrong virtualenv was active, and `which python` did not reveal it.** The repo has two venvs (`ecollm-proxy/venv` at the root and `ecollm-proxy/gateway/venv`). In one session, `which python` looked plausible but the root venv was active, so installed packages appeared to be "missing". `python -c "import sys; print(sys.prefix)"` is the check that shows the environment actually in use. Also, `which pip` can resolve to the Windows Store stub, so `python -m pip` is used instead. **Lesson:** verify an environment with the interpreter's own answer (`sys.prefix`), not with the path of a shim on `PATH`.
 
 ## Benchmark methodology and results
 
@@ -331,14 +383,19 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (47 tests, all mocked, covers every module)
+- [x] Automated pytest suite (50 tests, all mocked, covers every module)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
 - [x] Per-client authentication for production-grade abuse protection (API-key based, per-client stats attribution, shared cache preserved)
 - [x] Async Groq client — fixed event-loop blocking so a slow Groq call no longer stalls other clients' requests (measured: 3.99s blocking call vs 0.026s concurrent cache hit)
+- [x] Per-client rate limiting (limiter keyed on `client_id`; dependency-vs-limiter order proven with a standalone script; live-tested with two keys)
+- [x] Failed-auth logging (IP + key length only, covered by a `caplog` test)
+- [x] Automated test for per-client stats isolation
 - [ ] Live deployment against the fixed memory footprint — next step
-- [ ] Per-client rate limiting (currently per-IP via slowapi; `client_id` is already available at the auth dependency layer, not yet wired into the limiter key)
+- [ ] Throttle failed auth attempts (logged today, not limited)
+- [ ] Make the older endpoint tests independent of the real `.env` (prerequisite for CI/CD)
+- [ ] Shared state store (e.g. Redis) for stats and rate-limit counters; ChromaDB is also embedded/single-instance, so multiple workers or instances are not supported yet
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
 - [ ] Multilingual support — scoped, not yet built into the web UI
