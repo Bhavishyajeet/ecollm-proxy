@@ -12,8 +12,7 @@ _collection = _client.get_or_create_collection(
 )
 
 SIMILARITY_THRESHOLD = 0.90
-CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, will be tuned to match the actual SIH PS once confirmed
-
+CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, to be tuned against real usage patterns
 # How many nearest candidates to inspect, not just the single closest one.
 # Needed because exact/near-duplicate prompts stored at different times can
 # tie on similarity - only checking the top-1 result risks always landing on
