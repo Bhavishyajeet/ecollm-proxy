@@ -92,3 +92,24 @@ def test_negation_prefix_false_positive_check_india():
     prompt1 = "What is the capital of India?"
     prompt2 = "What is a good side dish?"
     assert _has_negation_prefix_mismatch(prompt1, prompt2) == False
+
+def test_know_does_not_trigger_time_sensitive():
+    # "know" contains "now" as a substring; whole-word matching must not flag it
+    assert _is_time_sensitive("what do you know about photosynthesis") is False
+
+
+def test_deliver_does_not_trigger_time_sensitive():
+    # "deliver" contains "live" as a substring
+    assert _is_time_sensitive("how do I deliver a package") is False
+
+
+def test_plural_keyword_is_time_sensitive():
+    # plural forms must still bypass the cache ("statuses", "deadlines")
+    assert _is_time_sensitive("what are the statuses of these orders") is True
+    assert _is_time_sensitive("what are the deadlines") is True
+
+
+def test_plural_suffix_known_false_positive():
+    # Accepted trade-off: the optional plural suffix also matches "lives".
+    # This costs one extra LLM call (cache bypass), never a wrong cache hit.
+    assert _is_time_sensitive("how many lives does a cat have") is True

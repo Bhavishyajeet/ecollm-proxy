@@ -25,6 +25,11 @@ TIME_SENSITIVE_KEYWORDS = [
     "live", "latest", "this week", "token number",
 ]
 
+_TIME_SENSITIVE_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in TIME_SENSITIVE_KEYWORDS) + r")(?:e?s)?\b",
+    re.IGNORECASE,
+)
+
 _ENTITY_PATTERN = re.compile(r"\b[A-Za-z]*\d[\dA-Za-z]{2,}\b")
 
 _COUNTRIES = {
@@ -121,8 +126,7 @@ def _has_negation_prefix_mismatch(prompt_a: str, prompt_b: str) -> bool:
 
     return False
 def _is_time_sensitive(prompt: str) -> bool:
-    lowered = prompt.lower()
-    return any(keyword in lowered for keyword in TIME_SENSITIVE_KEYWORDS)
+    return bool(_TIME_SENSITIVE_PATTERN.search(prompt))
 
 
 def check_cache(prompt: str, session_id: str = None):
