@@ -63,7 +63,7 @@ User (voice or text)
 
 Added iteratively, first after an external review (a friend's teacher + an AI critique tool), then after a live bug found through the project's own manual testing:
 
-- **Time-sensitive keyword bypass**: prompts containing terms like "today," "current," "wait time," "status," or "deadline" skip the cache entirely, since their correct answer can change without the wording itself changing. Implemented as a plain substring check, which has a real side effect (see issue #18).
+- **Time-sensitive keyword bypass**: prompts containing terms like "today," "current," "wait time," "status," or "deadline" skip the cache entirely, since their correct answer can change without the wording itself changing. Matched as whole words with a precompiled word-boundary regex (plus an optional plural suffix, so "statuses" and "deadlines" also match); an earlier raw-substring version had a real side effect, see issue #18.
 - **TTL (time-to-live) expiry**: every cached answer is timestamped; entries older than a configurable window (6 hours by default — a placeholder pending tuning against real-world usage patterns) are treated as stale and re-answered fresh.
 - **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents User A's answer about their specific application/account ID from being served to User B, who asked a structurally identical question with a different ID.
 - **Per-session isolation for identifier-bearing prompts**: if a prompt contains an ID-like token (and it matches the cached prompt's token), a cache hit is only allowed when the caller's `session_id` equals the one stored with the cached entry; a missing `session_id` never matches. Generic prompts with no identifier stay globally shared across sessions and clients, which is the whole cost-saving thesis.
@@ -83,11 +83,11 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 ## Automated test suite
 
-50 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+54 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
-| Cache safety guards (`cache.py`) | 17 | Pure function tests — numeric-entity, category-mismatch, time-sensitive-keyword, antonym and negation-prefix guards; real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
+| Cache safety guards (`cache.py`) | 21 | Pure function tests — numeric-entity, category-mismatch, time-sensitive-keyword (including whole-word cases: "know" and "deliver" not flagged, plurals flagged, "lives" pinned as a documented false positive), antonym and negation-prefix guards; real bug scenarios (e.g. the Punjab India/Pakistan case) plus edge cases (case-insensitivity, short digit tokens) |
 | `check_cache` / `store_in_cache` (`cache.py`) | 9 | ChromaDB and the embedding model fully mocked via `pytest-mock`. Includes 4 session-isolation tests for identifier-bearing prompts |
 | `/chat`, `/stats` endpoints (`main.py`) | 16 | FastAPI `TestClient`, with `check_cache`/`ask_groq`/`store_in_cache` mocked at the `app.main` import site. Includes auth tests (missing `X-API-Key` → 422 from FastAPI's own required-header validation, invalid → 401 from `verify_api_key`), a per-client rate-limit test, a per-client stats-isolation test, and a `caplog` test that a failed auth is logged without leaking the key |
 | Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
@@ -217,7 +217,7 @@ ecollm-proxy/
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
 │   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
-│   ├── tests/                 # pytest suite — 50 tests across all modules above
+│   ├── tests/                 # pytest suite — 54 tests across all modules above
 │   │   └── conftest.py       # autouse fixture: resets the rate limiter before every test
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
@@ -229,6 +229,7 @@ ecollm-proxy/
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
 │   ├── test_async_groq.py    # manual standalone script verifying AsyncGroq against the real API (excluded from pytest)
 │   ├── test_limiter_order.py # manual standalone script proving FastAPI runs Depends before slowapi's key_func (excluded from pytest)
+│   ├── test_keyword_match.py # manual standalone script used to design the whole-word keyword fix before touching cache.py (excluded from pytest)
 │   ├── .env.example
 │   ├── pytest.ini            # scopes test discovery to tests/, avoiding manual debug scripts
 │   └── requirements.txt
@@ -347,7 +348,7 @@ Documented here deliberately — these are genuine engineering findings, not jus
 
 **17. `logging.basicConfig(level=INFO)` made a third-party library start printing.** Right after enabling application logging, the terminal began showing `INFO httpx: HTTP Request: POST https://api.groq.com/...` for every Groq call. `basicConfig` configures the *root* logger, so INFO messages from every library (here `httpx`, used inside the Groq SDK) now propagated into the app's output. Harmless today (no secret in the URL), but a library's INFO line could contain something sensitive tomorrow. Fixed by pinning `logging.getLogger("httpx")` to `WARNING`. Observed: the line appeared before the fix and was absent after for a fresh prompt. **Lesson:** turning on logging globally changes what *every* dependency is allowed to say, not just your own code.
 
-**18. The time-sensitive keyword check is a raw substring match, so ordinary prompts bypass the cache.** `_is_time_sensitive` tests `keyword in prompt.lower()` against a list that includes `"now"`, `"live"` and `"status"`. Run against copies of the real list and function: "what do you **know** about photosynthesis" and "explain **know**ledge graphs" match `"now"`, and "how do I **deliver** a package" matches `"live"`, so none of them can ever be served from the cache, which defeats the purpose of a cost-saving cache for a very common phrasing. Separately, `"status"` means identifier-style prompts such as "what is the status of application 12345" bypass the cache *before* the numeric-entity and session checks run, so those guards see fewer real prompts than the code suggests. Both effects are safe (a bypass can only cause a miss, never a wrong hit) but they cost savings and hide guard behaviour. **Fix, not yet done:** match whole words (e.g. a `\b…\b` regex) instead of substrings, and add tests for "know" and "deliver". **Lesson:** a safety filter built from substring matching on short English words has false positives you will not see in a test suite that only uses the examples you thought of.
+**18. The time-sensitive keyword check was a raw substring match, so ordinary prompts bypassed the cache (fixed).** `_is_time_sensitive` tested `keyword in prompt.lower()` against a list that includes `"now"`, `"live"` and `"status"`. Run against copies of the real list and function: "what do you **know** about photosynthesis" and "explain **know**ledge graphs" match `"now"`, and "how do I **deliver** a package" matches `"live"`, so none of them could ever be served from the cache, which defeats the purpose of a cost-saving cache for a very common phrasing. Separately, `"status"` means identifier-style prompts such as "what is the status of application 12345" bypass the cache *before* the numeric-entity and session checks run, so those guards see fewer real prompts than the code suggests. Both effects are safe (a bypass can only cause a miss, never a wrong hit) but they cost savings and hide guard behaviour. **Fix (done):** the check is now a precompiled word-boundary regex, `\b(...)(?:e?s)?\b`, built once at import from the same keyword list. It was designed in a standalone script (`test_keyword_match.py`) before touching `cache.py`, and the script caught two things. First, a plain `\bstatus\b` misses the plural "statuses", which would turn a time-sensitive prompt into a cacheable one. That is a worse failure than the false positive being fixed (a wrong hit costs correctness, a miss only costs money), so an optional plural suffix was added. Second, my first plural test case, "what are the deadlines this week", passed for the wrong reason: "this week" is itself a keyword, so the case never exercised the plural. A prompt with no other keyword was needed. **Accepted trade-off:** the plural suffix also matches "lives", so "how many lives does a cat have" still bypasses the cache (one extra LLM call, never a wrong hit); this is pinned by its own test. Verified against the real module: "know" and "deliver" no longer bypass, "statuses" and "current" still do. Four tests were added (54 total). **Lesson:** a safety filter built from substring matching on short English words has false positives you will not see in a test suite that only uses the examples you thought of, and a test case can pass for a reason other than the one you meant to test.
 
 **19. The wrong virtualenv was active, and `which python` did not reveal it.** The repo has two venvs (`ecollm-proxy/venv` at the root and `ecollm-proxy/gateway/venv`). In one session, `which python` looked plausible but the root venv was active, so installed packages appeared to be "missing". `python -c "import sys; print(sys.prefix)"` is the check that shows the environment actually in use. Also, `which pip` can resolve to the Windows Store stub, so `python -m pip` is used instead. **Lesson:** verify an environment with the interpreter's own answer (`sys.prefix`), not with the path of a shim on `PATH`.
 
@@ -389,7 +390,7 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (50 tests, all mocked, covers every module)
+- [x] Automated pytest suite (54 tests, all mocked, covers every module)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
@@ -407,7 +408,7 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [ ] Multilingual support — scoped, not yet built into the web UI
 - [x] Curated antonym-pair guard and negation-prefix guard
 - [ ] General (non-curated) negation/antonym protection, including standalone "not"/"no"
-- [ ] Whole-word matching for the time-sensitive keyword bypass (currently substring; "know" triggers "now")
+- [x] Whole-word matching for the time-sensitive keyword bypass (word-boundary regex with optional plural suffix; "lives" remains an accepted false positive)
 - [x] Per-session cache isolation for identifier-bearing prompts (generic prompts intentionally stay globally shared)
 - [ ] Structured logging/observability (only `/stats` exists; no log files for post-hoc debugging; also needed to make per-client stats survive a server restart)
 - [ ] Admin/all-clients stats view (the `global` bucket already exists internally, not yet exposed via any endpoint)
