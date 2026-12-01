@@ -6,4 +6,11 @@ gateway/app/__pycache__/
 assistant/__pycache__/
 gateway/.env
 **/__pycache__/
+test_chroma_db/.env
+venv/
+data/
 test_chroma_db/
+__pycache__/
+.pytest_cache/
+*.log
+.demo_url

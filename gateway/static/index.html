@@ -1,599 +1,2583 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>EcoLLM Setu — Intelligent Query Gateway</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Roboto+Slab:wght@500;600;700&display=swap" rel="stylesheet">
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>optiQ LLM | AI Memory Gateway &amp; 3D Interactive Chat</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-  :root{
-    --paper:#F7F5F0;
-    --paper-raised:#FFFFFF;
-    --ink:#1B2A4A;
-    --ink-soft:#4A5875;
-    --brass:#C97A2B;
-    --confirmed:#2F6B4F;
-    --waitlist:#A54A3A;
-    --hairline:#D8D3C7;
-    --hairline-strong:#B8B0A0;
-  }
-  *{box-sizing:border-box;}
-  html{scroll-behavior:smooth;}
-  body{
-    margin:0;
-    background:var(--paper);
-    color:var(--ink);
-    font-family:'IBM Plex Sans',sans-serif;
-    -webkit-font-smoothing:antialiased;
-  }
-  ::selection{background:var(--brass);color:#fff;}
+:root {
+  --bg: #070908;
+  --surface: #0f1412;
+  --surface-glass: rgba(15, 20, 18, 0.72);
+  --border: rgba(52, 211, 153, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text: #f0fdf4;
+  --text-muted: #8e9f96;
+  --text-inverse: #022013;
+  --primary: #34d399;
+  --primary-rgb: 52, 211, 153;
+  --primary-glow: rgba(52, 211, 153, 0.35);
+  --accent-blue: #38bdf8;
+  --accent-purple: #a855f7;
+  --accent-amber: #f59e0b;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --panel-radius: 20px;
+  --header-bg: linear-gradient(180deg, rgba(7,9,8,0.88) 0%, rgba(7,9,8,0.3) 80%, rgba(7,9,8,0) 100%);
+  --footer-bg: linear-gradient(0deg, rgba(7,9,8,0.92) 0%, rgba(7,9,8,0) 100%);
+  --card-bg-subtle: rgba(255, 255, 255, 0.03);
+  --kpi-bg: rgba(15, 20, 18, 0.75);
+  --iris-blade-grad: radial-gradient(circle at 50% 50%, #151c18 0%, #090e0c 60%, #030504 100%);
+  --dual-panel-grad: radial-gradient(ellipse at 50% 50%, #151d19 0%, #070a08 85%);
+  --bubble-user-bg: #1e293b;
+  --bubble-user-text: #f8fafc;
+  --bubble-user-border: rgba(255,255,255,0.08);
+  --bubble-bot-bg: rgba(16, 26, 22, 0.85);
+  --chat-input-wrap: rgba(10, 14, 12, 0.65);
+}
 
-  /* ---------- top strip ---------- */
-  .topstrip{
-    background:var(--ink);
-    color:var(--paper);
-    font-family:'IBM Plex Mono',monospace;
-    font-size:11px;
-    letter-spacing:.08em;
-    padding:6px 24px;
-    display:flex;
-    justify-content:space-between;
-    text-transform:uppercase;
-  }
-  .topstrip span{opacity:.8;}
-  .topstrip .live-dot{
-    display:inline-block;width:6px;height:6px;border-radius:50%;
-    background:var(--confirmed);margin-right:6px;
-    animation:pulse 2s infinite;
-  }
-  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+html.light {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --border: rgba(16, 185, 129, 0.28);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+  --primary: #059669;
+  --primary-rgb: 5, 150, 105;
+  --primary-glow: rgba(16, 185, 129, 0.28);
+  --accent-blue: #0284c7;
+  --accent-purple: #7c3aed;
+  --accent-amber: #d97706;
+  --header-bg: linear-gradient(180deg, rgba(248,250,252,0.92) 0%, rgba(248,250,252,0.5) 80%, rgba(248,250,252,0) 100%);
+  --footer-bg: linear-gradient(0deg, rgba(248,250,252,0.94) 0%, rgba(248,250,252,0) 100%);
+  --card-bg-subtle: rgba(15, 23, 42, 0.03);
+  --kpi-bg: rgba(255, 255, 255, 0.88);
+  --iris-blade-grad: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 60%, #020617 100%);
+  --dual-panel-grad: radial-gradient(ellipse at 50% 50%, #1e293b 0%, #090d16 85%);
+  --bubble-user-bg: #047857;
+  --bubble-user-text: #ffffff;
+  --bubble-user-border: rgba(16, 185, 129, 0.3);
+  --bubble-bot-bg: rgba(255, 255, 255, 0.95);
+  --chat-input-wrap: rgba(241, 245, 249, 0.85);
+}
 
-  /* ---------- header ---------- */
-  header{
-    padding:48px 24px 32px;
-    max-width:920px;
-    margin:0 auto;
-    text-align:center;
-    border-bottom:1px solid var(--hairline);
-  }
-  .eyebrow{
-    font-family:'IBM Plex Mono',monospace;
-    font-size:12px;
-    letter-spacing:.15em;
-    text-transform:uppercase;
-    color:var(--brass);
-    margin-bottom:12px;
-  }
-  h1{
-    font-family:'Roboto Slab',serif;
-    font-weight:700;
-    font-size:clamp(32px,5vw,52px);
-    margin:0 0 12px;
-    letter-spacing:-.01em;
-  }
-  header p.tagline{
-    font-size:17px;
-    color:var(--ink-soft);
-    max-width:560px;
-    margin:0 auto;
-    line-height:1.5;
-  }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
 
-  /* ---------- main layout ---------- */
-  main{max-width:920px;margin:0 auto;padding:40px 24px 80px;}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  user-select: none;
+  transition: background-color 0.4s var(--ease), color 0.4s var(--ease);
+}
 
-  /* ---------- ticket counter (chat) ---------- */
-  .counter{
-    background:var(--paper-raised);
-    border:1px solid var(--hairline);
-    border-radius:4px;
-    box-shadow:0 1px 3px rgba(27,42,74,.06);
-    overflow:hidden;
-  }
-  .counter-head{
-    background:var(--ink);
-    color:var(--paper);
-    padding:14px 20px;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    font-family:'IBM Plex Mono',monospace;
-    font-size:12px;
-    letter-spacing:.05em;
-    text-transform:uppercase;
-  }
-  .counter-body{padding:20px;}
-  .ask-row{display:flex;gap:10px;}
-  #promptInput{
-    flex:1;
-    padding:13px 14px;
-    border:1px solid var(--hairline-strong);
-    border-radius:3px;
-    font-family:'IBM Plex Sans',sans-serif;
-    font-size:15px;
-    background:var(--paper);
-    color:var(--ink);
-  }
-  #promptInput:focus{outline:2px solid var(--brass);outline-offset:1px;}
-  #askBtn{
-    padding:0 22px;
-    background:var(--ink);
-    color:var(--paper);
-    border:none;
-    border-radius:3px;
-    font-family:'IBM Plex Sans',sans-serif;
-    font-weight:600;
-    font-size:14px;
-    cursor:pointer;
-    transition:background .15s;
-  }
-  #askBtn:hover{background:#2A3D63;}
-  #askBtn:disabled{opacity:.5;cursor:not-allowed;}
-  #micBtn{
-    padding:0 16px;
-    background:var(--paper);
-    border:1px solid var(--hairline-strong);
-    border-radius:3px;
-    font-size:17px;
-    cursor:pointer;
-    transition:background .15s, border-color .15s;
-  }
-  #micBtn:hover{background:#EFEBE1;}
-  #micBtn.listening{
-    background:var(--waitlist);
-    border-color:var(--waitlist);
-    animation:micPulse 1.1s infinite;
-  }
-  #micBtn.unsupported{opacity:.35;cursor:not-allowed;}
-  @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(165,74,58,.4);}50%{box-shadow:0 0 0 6px rgba(165,74,58,0);}}
-  .speaker-toggle{
-    display:inline-flex;align-items:center;gap:6px;
-    font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);
-    margin-top:8px;cursor:pointer;user-select:none;
-  }
-  .speaker-toggle input{accent-color:var(--brass);}
-  .hint{
-    font-size:12px;color:var(--ink-soft);margin-top:8px;font-family:'IBM Plex Mono',monospace;
-  }
+/* Background Canvas */
+#webgl-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: auto;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), filter 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
 
-  /* ---------- ticket result ---------- */
-  .ticket{
-    margin-top:20px;
-    border:1px dashed var(--hairline-strong);
-    border-radius:4px;
-    padding:0;
-    display:none;
-    animation:stampIn .35s ease;
-  }
-  .ticket.show{display:block;}
-  @keyframes stampIn{
-    from{opacity:0;transform:scale(.98) translateY(4px);}
-    to{opacity:1;transform:scale(1) translateY(0);}
-  }
-  .ticket-strip{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    padding:10px 16px;
-    border-bottom:1px dashed var(--hairline-strong);
-    font-family:'IBM Plex Mono',monospace;
-    font-size:11px;
-    text-transform:uppercase;
-    letter-spacing:.06em;
-    color:var(--ink-soft);
-  }
-  .status-flap{
-    font-weight:600;
-    padding:3px 10px;
-    border-radius:2px;
-    color:#fff;
-    letter-spacing:.05em;
-  }
-  .status-flap.cache{background:var(--confirmed);}
-  .status-flap.standard{background:var(--ink);}
-  .status-flap.heavy{background:var(--brass);}
-  .ticket-answer{
-    padding:18px 16px;
-    font-size:15.5px;
-    line-height:1.65;
-    white-space:pre-wrap;
-  }
-  .ticket-answer code{
-    background:var(--paper);
-    padding:1px 5px;
-    border-radius:3px;
-    font-family:'IBM Plex Mono',monospace;
-    font-size:.9em;
-  }
-  .ticket-foot{
-    display:flex;
-    gap:18px;
-    flex-wrap:wrap;
-    padding:10px 16px;
-    border-top:1px dashed var(--hairline-strong);
-    font-family:'IBM Plex Mono',monospace;
-    font-size:11px;
-    color:var(--ink-soft);
-  }
-  .ticket-foot b{color:var(--ink);}
+/* Barrel Lens Distortion & Chromatic Fringing Container */
+body.shutter-distorting #webgl-bg,
+body.shutter-distorting .ui-layer {
+  animation: lensBarrelBurst 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
 
-  .loading-row{
-    display:none;
-    align-items:center;
-    gap:10px;
-    margin-top:16px;
-    font-family:'IBM Plex Mono',monospace;
-    font-size:12px;
-    color:var(--ink-soft);
+@keyframes lensBarrelBurst {
+  0% {
+    transform: scale(1);
+    filter: none;
   }
-  .loading-row.show{display:flex;}
-  .flicker{display:inline-flex;gap:3px;}
-  .flicker span{
-    width:5px;height:5px;background:var(--brass);border-radius:1px;
-    animation:flick 1s infinite;
+  25% {
+    transform: scale(1.042);
+    filter: drop-shadow(4px 0 0 rgba(255, 30, 80, 0.5)) drop-shadow(-4px 0 0 rgba(0, 230, 255, 0.5)) contrast(1.15) brightness(1.12);
   }
-  .flicker span:nth-child(2){animation-delay:.15s;}
-  .flicker span:nth-child(3){animation-delay:.3s;}
-  @keyframes flick{0%,100%{opacity:.2;}50%{opacity:1;}}
+  50% {
+    transform: scale(1.02);
+    filter: drop-shadow(2px 0 0 rgba(255, 50, 100, 0.35)) drop-shadow(-2px 0 0 rgba(0, 240, 255, 0.35)) contrast(1.06);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+}
 
-  .error-note{
-    display:none;
-    margin-top:16px;
-    padding:12px 14px;
-    background:#FBEEEA;
-    border:1px solid var(--waitlist);
-    border-radius:3px;
-    color:var(--waitlist);
-    font-size:13.5px;
-  }
-  .error-note.show{display:block;}
+/* UI Overlay Layer */
+.ui-layer {
+  position: relative;
+  z-index: 10;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  transition: transform 0.5s var(--ease);
+}
 
-  /* ---------- section: how it works ---------- */
-  .section{margin-top:56px;}
-  .section-label{
-    font-family:'IBM Plex Mono',monospace;
-    font-size:11px;
-    letter-spacing:.12em;
-    text-transform:uppercase;
-    color:var(--brass);
-    margin-bottom:6px;
-  }
-  .section h2{
-    font-family:'Roboto Slab',serif;
-    font-size:24px;
-    margin:0 0 22px;
-  }
-  .lines{
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
-    gap:1px;
-    background:var(--hairline);
-    border:1px solid var(--hairline);
-    border-radius:4px;
-    overflow:hidden;
-  }
-  .line{background:var(--paper-raised);padding:20px;}
-  .line .tag{
-    display:inline-block;
-    font-family:'IBM Plex Mono',monospace;
-    font-size:10.5px;
-    letter-spacing:.06em;
-    text-transform:uppercase;
-    padding:2px 8px;
-    border-radius:2px;
-    color:#fff;
-    margin-bottom:10px;
-  }
-  .line.l1 .tag{background:var(--confirmed);}
-  .line.l2 .tag{background:var(--ink);}
-  .line.l3 .tag{background:var(--brass);}
-  .line h3{font-size:16px;margin:0 0 6px;font-family:'IBM Plex Sans',sans-serif;font-weight:600;}
-  .line p{font-size:13.5px;color:var(--ink-soft);line-height:1.55;margin:0;}
+.ui-layer.shutter-zooming {
+  transform: scale(0.985);
+}
 
-  /* ---------- section: departure board (live stats) ---------- */
-  .board{
-    background:var(--ink);
-    border-radius:4px;
-    padding:24px 20px;
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
-    gap:20px;
-  }
-  .board .stat{text-align:left;}
-  .board .stat .num{
-    font-family:'IBM Plex Mono',monospace;
-    font-size:32px;
-    font-weight:600;
-    color:var(--paper);
-    letter-spacing:.02em;
-  }
-  .board .stat .lbl{
-    font-family:'IBM Plex Mono',monospace;
-    font-size:10.5px;
-    text-transform:uppercase;
-    letter-spacing:.08em;
-    color:#8B97B3;
-    margin-top:4px;
-  }
-  .board-note{
-    font-size:12px;color:var(--ink-soft);margin-top:12px;font-family:'IBM Plex Mono',monospace;
-  }
+/* ========================================================
+   CINEMATIC MECHANICAL SHUTTER OVERLAY + OPTICAL SUITE
+   ======================================================== */
+#shutter-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 999;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
 
-  /* ---------- footer ---------- */
-  footer{
-    border-top:1px solid var(--hairline);
-    padding:28px 24px 40px;
-    text-align:center;
-    font-size:12.5px;
-    color:var(--ink-soft);
-    font-family:'IBM Plex Mono',monospace;
-  }
-  footer a{color:var(--brass);text-decoration:none;}
-  footer a:hover{text-decoration:underline;}
+#shutter-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
 
-  @media (max-width:640px){
-    .ask-row{flex-direction:column;}
-    #askBtn{padding:12px;}
+/* 1. Authentic Optical 35mm Motion Picture Film Grain */
+.optical-film-grain {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  z-index: 15;
+  mix-blend-mode: overlay;
+  opacity: 0;
+  background-color: transparent;
+  background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px);
+  background-size: 3px 3px;
+  filter: url(#grain-filter);
+  transition: opacity 0.3s ease;
+}
+
+html.light .optical-film-grain {
+  mix-blend-mode: multiply;
+  background-image: radial-gradient(rgba(0,0,0,0.08) 1px, transparent 1px);
+}
+
+#shutter-overlay.active .optical-film-grain {
+  opacity: 0.65;
+  animation: filmGrainJitter 0.12s steps(2) infinite;
+}
+
+#shutter-overlay.shutter-open .optical-film-grain {
+  opacity: 0;
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes filmGrainJitter {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2%, 1.5%); }
+  50% { transform: translate(1.5%, -1%); }
+  75% { transform: translate(-1%, -1.5%); }
+  100% { transform: translate(2%, 2%); }
+}
+
+/* 2. Chromatic Aberration RGB Fringing Layer */
+.chromatic-aberration-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 45, 85, 0) 40%, rgba(255, 30, 80, 0.35) 75%, rgba(255, 20, 60, 0.7) 100%),
+              radial-gradient(circle at 50% 50%, rgba(0, 240, 255, 0) 36%, rgba(0, 220, 255, 0.3) 72%, rgba(0, 255, 240, 0.65) 100%);
+  filter: blur(2px);
+  transition: opacity 0.25s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.light .chromatic-aberration-layer {
+  mix-blend-mode: color-dodge;
+  opacity: 0.7;
+}
+
+#shutter-overlay.active .chromatic-aberration-layer {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+#shutter-overlay.shutter-open .chromatic-aberration-layer {
+  opacity: 0;
+  transform: scale(1.18);
+  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Lens Radial Vignette & Peripheral Optical Warping Edge */
+.lens-vignette-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+  box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.95), inset 0 0 70px rgba(var(--primary-rgb), 0.2);
+  border: 1px solid rgba(var(--primary-rgb), 0.2);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+#shutter-overlay.active .lens-vignette-ring {
+  opacity: 1;
+}
+
+#shutter-overlay.shutter-open .lens-vignette-ring {
+  opacity: 0;
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Mode 1: 8 Aperture Iris Mechanical Blades */
+.iris-shutter-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 8;
+  perspective: 1000px;
+}
+
+.iris-blade {
+  position: absolute;
+  width: 140vmax;
+  height: 140vmax;
+  background: var(--iris-blade-grad);
+  border-left: 2px solid rgba(var(--primary-rgb), 0.4);
+  box-shadow: 0 0 45px rgba(0, 0, 0, 0.95), -2px 0 12px rgba(255, 45, 85, 0.35), 2px 0 12px rgba(0, 240, 255, 0.35);
+  transform-origin: center center;
+  transition: transform 0.85s cubic-bezier(0.19, 1, 0.22, 1), clip-path 0.85s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.iris-blade:nth-child(1) { transform: rotate(0deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(2) { transform: rotate(45deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(3) { transform: rotate(90deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(4) { transform: rotate(135deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(5) { transform: rotate(180deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(6) { transform: rotate(225deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(7) { transform: rotate(270deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+.iris-blade:nth-child(8) { transform: rotate(315deg) translate(0%, 0%); clip-path: polygon(50% 50%, 0% 0%, 100% 0%); }
+
+#shutter-overlay.shutter-open .iris-blade:nth-child(1) { transform: rotate(0deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(2) { transform: rotate(45deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(3) { transform: rotate(90deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(4) { transform: rotate(135deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(5) { transform: rotate(180deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(6) { transform: rotate(225deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(7) { transform: rotate(270deg) translateY(-85vmax) rotate(-18deg); }
+#shutter-overlay.shutter-open .iris-blade:nth-child(8) { transform: rotate(315deg) translateY(-85vmax) rotate(-18deg); }
+
+/* Mode 2: Dual Split Horizontal Shutter Panels */
+.dual-shutter-container {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 8;
+}
+
+#shutter-overlay.style-dual .iris-shutter-container { display: none; }
+#shutter-overlay.style-dual .dual-shutter-container { display: block; }
+
+.dual-panel {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  background: var(--dual-panel-grad);
+  transition: transform 0.8s cubic-bezier(0.19, 1, 0.22, 1);
+  box-shadow: 0 0 50px rgba(0,0,0,0.9);
+}
+.dual-panel.top {
+  top: 0;
+  border-bottom: 2px solid var(--primary);
+  box-shadow: 0 4px 30px rgba(var(--primary-rgb), 0.4), 0 2px 10px rgba(255, 45, 85, 0.4);
+}
+.dual-panel.bottom {
+  bottom: 0;
+  border-top: 2px solid var(--primary);
+  box-shadow: 0 -4px 30px rgba(var(--primary-rgb), 0.4), 0 -2px 10px rgba(0, 240, 255, 0.4);
+}
+
+#shutter-overlay.shutter-open .dual-panel.top {
+  transform: translateY(-102%);
+}
+#shutter-overlay.shutter-open .dual-panel.bottom {
+  transform: translateY(102%);
+}
+
+/* Optical Flare & Anamorphic Center Light Bleed */
+.shutter-anamorphic-flare {
+  position: absolute;
+  top: 50%;
+  left: -20%;
+  width: 140%;
+  height: 4px;
+  background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.85) 30%, #ffffff 50%, rgba(var(--primary-rgb), 0.85) 70%, transparent 100%);
+  transform: translateY(-50%) scaleX(0.01);
+  opacity: 0;
+  filter: blur(1px);
+  z-index: 16;
+  box-shadow: 0 0 35px var(--primary), 0 0 65px #38bdf8, 0 0 10px #ff3366;
+  transition: transform 0.5s ease-out, opacity 0.5s ease-out;
+}
+
+#shutter-overlay.shutter-open .shutter-anamorphic-flare {
+  transform: translateY(-50%) scaleX(1.1);
+  opacity: 1;
+  animation: flareFlash 0.75s forwards ease-out;
+}
+
+@keyframes flareFlash {
+  0% { opacity: 0.9; transform: translateY(-50%) scaleX(0.2) scaleY(2); }
+  35% { opacity: 1; transform: translateY(-50%) scaleX(1.1) scaleY(3); filter: blur(0px); }
+  100% { opacity: 0; transform: translateY(-50%) scaleX(1.25) scaleY(0.4); filter: blur(4px); }
+}
+
+.shutter-center-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.1);
+  background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(var(--primary-rgb), 0.4) 40%, transparent 75%);
+  filter: blur(8px);
+  opacity: 0;
+  z-index: 16;
+}
+
+#shutter-overlay.shutter-open .shutter-center-core {
+  animation: coreFlash 0.7s forwards ease-out;
+}
+
+@keyframes coreFlash {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.2); }
+  30% { opacity: 0.9; transform: translate(-50%, -50%) scale(2.8); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(4.5); }
+}
+
+/* Top persistent header */
+header.app-header {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--header-bg);
+  backdrop-filter: blur(16px);
+  pointer-events: auto;
+  transition: background 0.4s var(--ease), border-color 0.4s var(--ease);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon-wrapper {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(6, 20, 16, 0.85);
+  border: 1px solid rgba(var(--primary-rgb), 0.4);
+  box-shadow: 0 0 18px var(--primary-glow);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+
+.brand-icon-wrapper:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 24px rgba(var(--primary-rgb), 0.55);
+}
+
+.brand-icon-wrapper img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html.light .brand-icon-wrapper {
+  background: rgba(240, 253, 244, 0.95);
+  border-color: rgba(5, 150, 105, 0.4);
+}
+
+.brand-title {
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.badge-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary);
+  border: 1px solid rgba(var(--primary-rgb), 0.3);
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 500;
+}
+
+/* Horizontal slide navigation pills */
+.slide-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  padding: 4px;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.06);
+}
+
+.nav-tab-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 16px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: all 0.3s var(--ease);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-tab-btn:hover {
+  color: var(--text);
+}
+
+.nav-tab-btn.active {
+  background: var(--primary);
+  color: var(--text-inverse);
+  font-weight: 600;
+  box-shadow: 0 0 18px var(--primary-glow);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Theme Toggle Button */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.25s var(--ease);
+  backdrop-filter: blur(10px);
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.12);
+  color: var(--primary);
+}
+
+.theme-toggle-btn i {
+  font-size: 13px;
+  transition: transform 0.4s var(--ease);
+}
+
+.theme-toggle-btn:hover i {
+  transform: rotate(24deg) scale(1.1);
+}
+
+/* Audio FX Toggle Button */
+.audio-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(var(--primary-rgb), 0.08);
+  border: 1px solid rgba(var(--primary-rgb), 0.3);
+  color: var(--primary);
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.25s var(--ease);
+  backdrop-filter: blur(10px);
+}
+
+.audio-toggle-btn:hover {
+  background: rgba(var(--primary-rgb), 0.18);
+  border-color: var(--primary);
+  box-shadow: 0 0 14px var(--primary-glow);
+}
+
+.audio-toggle-btn.muted {
+  background: var(--card-bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.audio-toggle-btn .sound-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 12px;
+}
+
+.audio-toggle-btn .sound-bar {
+  width: 2.5px;
+  background: currentColor;
+  border-radius: 1px;
+  transition: height 0.15s ease;
+}
+
+.audio-toggle-btn.active .sound-bar:nth-child(1) {
+  height: 6px;
+  animation: soundWave 1.4s ease-in-out infinite alternate;
+}
+.audio-toggle-btn.active .sound-bar:nth-child(2) {
+  height: 12px;
+  animation: soundWave 1.1s ease-in-out infinite alternate 0.2s;
+}
+.audio-toggle-btn.active .sound-bar:nth-child(3) {
+  height: 8px;
+  animation: soundWave 1.6s ease-in-out infinite alternate 0.4s;
+}
+
+.audio-toggle-btn.muted .sound-bar {
+  height: 3px !important;
+  animation: none !important;
+}
+
+.drone-status-sub {
+  font-size: 10px;
+  color: rgba(var(--primary-rgb), 0.7);
+  letter-spacing: 0.04em;
+  padding-left: 2px;
+  border-left: 1px solid rgba(var(--primary-rgb), 0.3);
+  margin-left: 3px;
+  transition: color 0.25s ease;
+}
+
+.audio-toggle-btn.muted .drone-status-sub {
+  color: var(--text-muted);
+  border-left-color: var(--border-subtle);
+}
+
+@keyframes soundWave {
+  0% { height: 4px; }
+  100% { height: 12px; }
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+  background: var(--card-bg-subtle);
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+  animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+/* Shutter Controller in Header */
+.shutter-ctl-pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 2px 6px;
+  gap: 4px;
+}
+
+.shutter-replay-btn {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s var(--ease);
+}
+
+.shutter-replay-btn:hover {
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary);
+}
+
+.shutter-style-select {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.shutter-style-select:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.action-btn {
+  background: rgba(var(--primary-rgb), 0.12);
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.25s var(--ease);
+}
+
+.action-btn:hover {
+  background: var(--primary);
+  color: var(--text-inverse);
+  box-shadow: 0 0 20px var(--primary-glow);
+}
+
+/* Audio Spatial Ripple / Micro-Toast Feedback */
+.spatial-audio-toast {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--surface-glass);
+  border: 1px solid var(--primary);
+  box-shadow: 0 8px 30px rgba(var(--primary-rgb), 0.25);
+  backdrop-filter: blur(20px);
+  color: var(--text);
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 8px 18px;
+  border-radius: 999px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.35s var(--ease);
+}
+
+.spatial-audio-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 3D Slide Carousel Viewport */
+.slides-viewport {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  perspective: 1200px;
+}
+
+.slides-track {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.slide-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 72px;
+  transition: opacity 0.6s var(--ease), filter 0.6s var(--ease);
+  pointer-events: auto;
+}
+
+.slide-panel.hidden {
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(12px);
+}
+
+.slide-panel.active {
+  opacity: 1;
+  pointer-events: auto;
+  filter: blur(0);
+}
+
+/* ================= SLIDE 1: 3D HERO & GATEWAY OVERVIEW ================= */
+.hero-layout {
+  width: 100%;
+  max-width: 1240px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-items: center;
+  gap: 60px;
+}
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.hero-heading {
+  font-size: 54px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--text);
+}
+
+html.dark .hero-heading {
+  background: linear-gradient(135deg, #ffffff 40%, rgba(255,255,255,0.65) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html.light .hero-heading {
+  background: linear-gradient(135deg, #0f172a 40%, #334155 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero-heading span.highlight {
+  background: linear-gradient(135deg, var(--primary) 0%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero-desc {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  max-width: 540px;
+}
+
+.hero-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 8px;
+  padding: 16px 20px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-val {
+  font-size: 26px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--primary);
+}
+
+.metric-lbl {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.hero-cta-group {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.btn-primary-3d {
+  background: var(--primary);
+  color: var(--text-inverse);
+  border: none;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 14px 28px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s var(--ease);
+  box-shadow: 0 4px 24px var(--primary-glow);
+}
+
+.btn-primary-3d:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(var(--primary-rgb), 0.5);
+}
+
+.btn-glass {
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  padding: 14px 24px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  backdrop-filter: blur(12px);
+  transition: all 0.3s var(--ease);
+}
+
+.btn-glass:hover {
+  background: rgba(var(--primary-rgb), 0.08);
+  border-color: var(--border);
+}
+
+/* Glass Floating Spatial Card on Hero */
+.hero-glass-card {
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 26px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.18), 0 0 30px rgba(var(--primary-rgb), 0.12);
+  backdrop-filter: blur(28px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  position: relative;
+}
+
+.card-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 14px;
+}
+
+.card-title-combo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.spatial-cube-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--primary);
+  display: grid;
+  place-items: center;
+}
+
+.spatial-cube-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mini-chat-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sample-msg {
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.sample-msg.user {
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  align-self: flex-end;
+  max-width: 85%;
+  color: var(--text);
+}
+
+.sample-msg.bot {
+  background: rgba(var(--primary-rgb), 0.08);
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
+  align-self: flex-start;
+  max-width: 90%;
+  color: var(--text);
+}
+
+.cache-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  margin-top: 6px;
+}
+
+/* ================= SLIDE 2: INTERACTIVE 3D CHAT BOT ================= */
+.chat-slide-container {
+  width: 100%;
+  max-width: 1160px;
+  height: 76vh;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 24px;
+}
+
+.chat-sidebar {
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  backdrop-filter: blur(24px);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.08);
+}
+
+.sidebar-title {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.model-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model-option {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: all 0.2s var(--ease);
+  color: var(--text);
+}
+
+.model-option.active {
+  background: rgba(var(--primary-rgb), 0.15);
+  border-color: var(--primary);
+}
+
+.model-option span {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.cache-stat-box {
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cache-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.cache-row .val {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.preset-prompts-title {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+
+.preset-prompts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.preset-pill {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.35;
+  transition: all 0.2s var(--ease);
+}
+
+.preset-pill:hover {
+  background: rgba(var(--primary-rgb), 0.12);
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+/* Chat Main Area */
+.chat-main-card {
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  display: flex;
+  flex-direction: column;
+  backdrop-filter: blur(28px);
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(0,0,0,0.12);
+}
+
+.chat-card-top {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-avatar-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bot-3d-glyph {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(6, 20, 16, 0.9);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(var(--primary-rgb), 0.4);
+  box-shadow: 0 0 12px var(--primary-glow);
+  overflow: hidden;
+}
+
+.bot-3d-glyph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-messages-scroll {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scroll-behavior: smooth;
+}
+
+.chat-bubble-wrap {
+  display: flex;
+  gap: 12px;
+  max-width: 82%;
+}
+
+.chat-bubble-wrap.user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.chat-bubble-wrap.bot {
+  align-self: flex-start;
+}
+
+.bubble-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.bubble-avatar.user-av {
+  background: #334155;
+  color: #fff;
+}
+
+.bubble-avatar.bot-av {
+  background: rgba(6, 20, 16, 0.95);
+  border: 1px solid var(--primary);
+  box-shadow: 0 0 8px var(--primary-glow);
+}
+
+.bubble-avatar.bot-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bubble-text-content {
+  padding: 14px 18px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.chat-bubble-wrap.user .bubble-text-content {
+  background: var(--bubble-user-bg);
+  color: var(--bubble-user-text);
+  border-top-right-radius: 4px;
+  border: 1px solid var(--bubble-user-border);
+}
+
+.chat-bubble-wrap.bot .bubble-text-content {
+  background: var(--bubble-bot-bg);
+  color: var(--text);
+  border-top-left-radius: 4px;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+}
+
+.bubble-metadata {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.spatial-vector-badge {
+  color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.12);
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
+}
+
+/* Chat Input Bar */
+.chat-bottom-input-wrap {
+  padding: 18px 24px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--chat-input-wrap);
+}
+
+.chat-input-pill {
+  display: flex;
+  align-items: center;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px 10px 6px 18px;
+  gap: 12px;
+  transition: all 0.25s var(--ease);
+}
+
+.chat-input-pill:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 16px var(--primary-glow);
+  background: rgba(var(--primary-rgb), 0.05);
+}
+
+.chat-input-field {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14.5px;
+}
+
+.chat-input-field::placeholder {
+  color: var(--text-muted);
+}
+
+.chat-mic-btn, .chat-send-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+
+.chat-mic-btn {
+  background: var(--card-bg-subtle);
+  color: var(--text-muted);
+}
+
+.chat-mic-btn:hover {
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary);
+}
+
+.chat-mic-btn.active {
+  background: #ef4444;
+  color: #fff;
+  animation: pulse-dot 1.2s infinite;
+}
+
+.chat-send-btn {
+  background: var(--primary);
+  color: var(--text-inverse);
+  font-weight: 700;
+}
+
+.chat-send-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 14px var(--primary-glow);
+}
+
+/* ================= SLIDE 3: METRICS & ANALYTICS ================= */
+.analytics-slide-container {
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.analytics-top-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.kpi-card-3d {
+  background: var(--kpi-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+  backdrop-filter: blur(20px);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.3s var(--ease);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+}
+
+.kpi-card-3d:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary);
+}
+
+.kpi-card-3d::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 70px;
+  height: 70px;
+  background: radial-gradient(circle, var(--primary-glow) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.kpi-number {
+  font-size: 32px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  margin: 12px 0 6px;
+  color: var(--text);
+}
+
+.kpi-badge {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kpi-badge.up {
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary);
+}
+
+.analytics-main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.chart-card-3d {
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  padding: 24px;
+  backdrop-filter: blur(24px);
+  box-shadow: 0 12px 36px rgba(0,0,0,0.06);
+}
+
+.chart-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.rings-visual-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 10px 0;
+}
+
+.svg-ring-wrap {
+  position: relative;
+  width: 140px;
+  height: 140px;
+}
+
+.svg-ring-wrap svg {
+  transform: rotate(-90deg);
+  width: 100%;
+  height: 100%;
+}
+
+.ring-val-inside {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--primary);
+}
+
+.ring-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.legend-color {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* ================= SLIDE 4: ARCHITECTURE & HOW IT WORKS ================= */
+.arch-slide-container {
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.arch-header {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.arch-cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+
+.arch-card {
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px;
+  backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+  transition: transform 0.3s var(--ease), border-color 0.3s var(--ease);
+  box-shadow: 0 12px 36px rgba(0,0,0,0.06);
+}
+
+.arch-card:hover {
+  transform: translateY(-6px);
+  border-color: var(--primary);
+}
+
+.step-num-glow {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(var(--primary-rgb), 0.15);
+  border: 1px solid var(--primary);
+  display: grid;
+  place-items: center;
+  color: var(--primary);
+  font-size: 18px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.arch-card h3 {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.arch-card p {
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* Bottom sliding controller / navigation arrows */
+.slider-footer-bar {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 40px;
+  background: var(--footer-bg);
+  pointer-events: auto;
+  border-top: 1px solid var(--border-subtle);
+  backdrop-filter: blur(14px);
+}
+
+.slide-counter {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-track {
+  width: 120px;
+  height: 4px;
+  background: var(--border-subtle);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 25%;
+  background: var(--primary);
+  box-shadow: 0 0 10px var(--primary);
+  transition: width 0.5s var(--ease);
+}
+
+.arrow-controls {
+  display: flex;
+  gap: 12px;
+}
+
+.arrow-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.25s var(--ease);
+}
+
+.arrow-btn:hover {
+  background: var(--primary);
+  color: var(--text-inverse);
+  border-color: var(--primary);
+  box-shadow: 0 0 16px var(--primary-glow);
+}
+
+.arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.hint-pill {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drone-status-pill {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.08);
+  border: 1px solid rgba(var(--primary-rgb), 0.2);
+  padding: 3px 8px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.drone-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 6px var(--primary);
+  animation: dronePulseAnim 2.4s ease-in-out infinite;
+}
+
+@keyframes dronePulseAnim {
+  0%, 100% { opacity: 0.4; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+
+.keyboard-badge {
+  background: var(--card-bg-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+
+@media (max-width: 1024px) {
+  .hero-layout, .chat-slide-container, .arch-cards-row, .analytics-top-grid, .analytics-main-grid {
+    grid-template-columns: 1fr;
   }
+  .slide-panel {
+    padding: 20px;
+    overflow-y: auto;
+  }
+}
+#btn-toggle-history, #chat-history-panel { display: none !important; }
 </style>
 </head>
 <body>
+<!-- SVG Optical Film Grain Turbulence Filter -->
+<svg aria-hidden="true" style="position: absolute; width: 0; height: 0; pointer-events: none;">
+<filter height="100%" id="grain-filter" width="100%" x="0%" y="0%">
+<feTurbulence baseFrequency="0.82" numOctaves="3" result="noise" type="fractalNoise"></feTurbulence>
+<feColorMatrix in="noise" result="coloredNoise" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.85 0"></feColorMatrix>
+<feComposite in="coloredNoise" in2="SourceGraphic" operator="in"></feComposite>
+</filter>
+</svg>
+<!-- Interactive 3D WebGL Background Scene -->
+<canvas height="1280" id="webgl-bg" width="1600" style="width: 1280px; height: 1024px;"></canvas>
+<!-- Subtle Micro-Toast / Audio Feedback Banner -->
 
-<div class="topstrip">
-  <span><span class="live-dot"></span>Gateway status: <span id="gwStatus">checking…</span></span>
-  <span id="clock"></span>
+<!-- Cinematic Mechanical Shutter Overlay with 35mm Film Grain & Chromatic Aberration -->
+<div class="ui-layer">
+<!-- Persistent Header with Slide Tabs -->
+<header class="app-header">
+<div class="brand">
+<div class="brand-icon-wrapper" style="width: 64px; height: 64px; overflow: visible; display: flex; align-items: center; justify-content: center; background: transparent; border-width: medium; border-style: none; border-color: currentcolor; border-image: none; box-shadow: none;"><img alt="optiQ LLM Logo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBssR-mkIZuoJAMaiN-_IXtu9kD2K6USffSPExebG2CZ6Gg7P-4SD7-geqUT1-IzteoG6so9BHIVyObxjfQZCAt8X_QcVxUU2aRCbnSDBonkp6cPbR_TgmRcXQlRgt5cxQgeewQH2eChOtRU_51JJ5SGufYAlNvjTeBi0dUVVkb3FLf3MMAkM-GMgcM_SRdca_QCpXEvv4t4BAJKYlonaA7roPan_xIIdjsLy_EXRaKypgY7E2pp5DOuQ" style="width: 100%; height: 100%; object-fit: contain; transform: scale(4.2); filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.6)); display: block;"></div>
+<div class="brand-title">
+        optiQ LLM 
+</div>
+</div>
+<!-- 3D Slide Carousel Pill Selector -->
+<nav class="slide-nav-tabs">
+<button class="nav-tab-btn" data-slide="0"><i class="fa-solid fa-cube"></i> 3D Core</button>
+<button class="nav-tab-btn active" data-slide="1"><i class="fa-solid fa-comments"></i> Live Chatbot</button>
+<button class="nav-tab-btn" data-slide="2"><i class="fa-solid fa-chart-pie"></i> Analytics &amp; Rings</button>
+<button class="nav-tab-btn" data-slide="3"><i class="fa-solid fa-network-wired"></i> Architecture</button>
+</nav>
+<div class="header-right">
+<!-- Dedicated Light / Dark Mode Toggle Button -->
+<button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Switch between Dark and Light mode">
+<i class="fa-solid fa-moon" id="theme-icon"></i>
+<span id="theme-label">Theme: Dark</span>
+</button>
+<!-- Procedural Web Audio API Sound Design + Spatial Drone Toggle -->
+
+<div class="status-pill">
+
+<span>GATEWAY ONLINE</span>
+</div>
+<button class="action-btn" onclick="goToSlide(1)">
+<i class="fa-solid fa-bolt"></i>
+<span>Try Chat</span>
+</button>
+</div>
+</header>
+<!-- Sliding Viewport Container -->
+<main class="slides-viewport" id="viewport">
+<div class="slides-track" id="track">
+<!-- SLIDE 0: 3D SPATIAL OVERVIEW -->
+<section class="slide-panel hidden" id="slide-0">
+<div class="hero-layout">
+<div class="hero-text">
+<div class="section-label">
+<i class="fa-solid fa-atom"></i>
+<span>Spatial Memory Router</span>
+</div>
+<h1 class="hero-heading">
+              Conversational AI in <span class="highlight">Three Dimensions</span>
+</h1>
+<p class="hero-desc">
+              Stop paying twice for the same AI answer. optiQ LLM embeds conversation queries into a live 3D semantic coordinate graph, delivering instant cache hits before touching costly LLMs.
+            </p>
+<div class="hero-metrics">
+<div class="metric-item">
+<span class="metric-val">0.02 s</span>
+<span class="metric-lbl">Cache-Hit Latency</span>
+</div>
+<div class="metric-item">
+<span class="metric-val">11 of 13</span>
+<span class="metric-lbl">Rehearsal Paraphrases Hit</span>
+</div>
+<div class="metric-item">
+<span class="metric-val">65</span>
+<span class="metric-lbl">Automated Tests Passing</span>
+</div>
+</div>
+<div class="hero-cta-group">
+<button class="btn-primary-3d" onclick="goToSlide(1)">
+<span>Launch Interactive Chat</span>
+<i class="fa-solid fa-arrow-right"></i>
+</button>
+<button class="btn-glass" onclick="goToSlide(2)">
+<i class="fa-solid fa-sliders"></i>
+<span>Explore Metrics</span>
+</button>
+</div>
+</div>
+<!-- Glass 3D Preview Widget -->
+<div class="hero-glass-card">
+<div class="card-header-bar">
+<div class="card-title-combo">
+<div class="spatial-cube-mini" style="width: 58px; height: 58px; background: transparent; border-width: medium; border-style: none; border-color: currentcolor; border-image: none; box-shadow: none; overflow: visible; display: flex; align-items: center; justify-content: center;"><img alt="optiQ LLM" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBssR-mkIZuoJAMaiN-_IXtu9kD2K6USffSPExebG2CZ6Gg7P-4SD7-geqUT1-IzteoG6so9BHIVyObxjfQZCAt8X_QcVxUU2aRCbnSDBonkp6cPbR_TgmRcXQlRgt5cxQgeewQH2eChOtRU_51JJ5SGufYAlNvjTeBi0dUVVkb3FLf3MMAkM-GMgcM_SRdca_QCpXEvv4t4BAJKYlonaA7roPan_xIIdjsLy_EXRaKypgY7E2pp5DOuQ" style="width: 100%; height: 100%; object-fit: contain; transform: scale(4.0); filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.5)); display: block;"></div>
+<div>
+<h4 style="font-size: 15px; font-weight: 600; color: var(--text);">Spatial Cluster #409</h4>
+<span style="font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">Cluster Radius: 0.14 rad</span>
+</div>
+</div>
+<span class="badge-tag">RESONATING</span>
+</div>
+<div class="mini-chat-sample">
+<div class="sample-msg user">
+                "How do we configure our vector gateway to deduplicate tokens across devs?"
+              </div>
+<div class="sample-msg bot">
+<div>"optiQ LLM projects incoming questions into a 3D semantic manifold. When similarity clears the 0.90 threshold and every guard, verified answers serve instantly."</div>
+<div class="cache-tag">
+<i class="fa-solid fa-bolt"></i> Illustrative example
+                </div>
+</div>
+</div>
+<div style="display:flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+<span><i class="fa-solid fa-rotate"></i> Rotate background to observe 3D nodes</span>
+<button class="action-btn" onclick="goToSlide(1)" style="padding: 4px 12px; font-size: 11px;">Open Full Chat</button>
+</div>
+</div>
+</div>
+</section>
+<!-- SLIDE 1: FULL INTERACTIVE 3D CHATBOT -->
+<section class="slide-panel active" id="slide-1" style="padding: 16px 32px; width: 100%; height: 100%; display: flex; flex-direction: column;">
+<div class="chat-slide-container" style="grid-template-columns: 1fr; max-width: 100%; width: 100%; height: 100%; flex: 1 1 0%; margin: 0px; display: flex; flex-direction: column;"><div class="chat-layout-wrapper" style="max-width: 100%; width: 100%; height: 100%; flex: 1 1 0%; display: flex; flex-direction: column;">
+  <!-- Chat History Sidebar / Drawer -->
+  
+
+  <!-- Chat Main Interactive Card -->
+  <div class="chat-main-card" style="flex: 1 1 0%; height: 100%; width: 100%; display: flex; flex-direction: column; border-radius: 20px;">
+    <div class="chat-card-top">
+      <div class="chat-avatar-cluster">
+        <div class="bot-3d-glyph" style="width: 54px; height: 54px; background: transparent; border-width: medium; border-style: none; border-color: currentcolor; border-image: none; box-shadow: none; overflow: visible; display: flex; align-items: center; justify-content: center;"><img alt="optiQ LLM" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBssR-mkIZuoJAMaiN-_IXtu9kD2K6USffSPExebG2CZ6Gg7P-4SD7-geqUT1-IzteoG6so9BHIVyObxjfQZCAt8X_QcVxUU2aRCbnSDBonkp6cPbR_TgmRcXQlRgt5cxQgeewQH2eChOtRU_51JJ5SGufYAlNvjTeBi0dUVVkb3FLf3MMAkM-GMgcM_SRdca_QCpXEvv4t4BAJKYlonaA7roPan_xIIdjsLy_EXRaKypgY7E2pp5DOuQ" style="width: 100%; height: 100%; object-fit: contain; transform: scale(3.8); filter: drop-shadow(0 0 12px rgba(52, 211, 153, 0.5)); display: block;"></div>
+        <div>
+          <h3 id="active-chat-title" style="font-size: 15px; font-weight: 600; color: var(--text);">optiQ LLM Assistant</h3>
+          <span id="active-chat-subtitle" style="font-size: 12px; color: var(--text-muted);">Answers from memory first, routes novel questions to models</span>
+        </div>
+      </div>
+      <div class="header-button-group">
+        
+        <button class="action-btn" id="btn-new-chat" onclick="startNewChat()" style="padding: 6px 14px; font-size: 12px;" title="Start a new conversation">
+          <i class="fa-solid fa-plus"></i> New Chat
+        </button>
+        <button class="action-btn" onclick="clearChatLog()" style="padding: 6px 14px; font-size: 12px;" title="Clear current message history">
+          <i class="fa-solid fa-trash-can"></i> Clear
+        </button>
+      </div>
+    </div>
+    <!-- Messages Log -->
+    <div class="chat-messages-scroll" id="chat-messages">
+    <div class="chat-bubble-wrap bot">
+      <div class="bubble-avatar bot-av">
+        <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDk1zqaVWLvJYPh25YeHj_vPGkQzZTi739FCLhgIjJP5mIF-mv9lUQT2xeI-EhQe-fj27zeaqZDR5Ax4igJmm1hZeud9UX4nSPuwGFOJUk64RqbZOfC7YCL2xA6mkl39T7UdLWniTBKP3rwKhlvPxLLqaYiSFDM9jHnZUFAXkoHVitlbquzkI9ufJQgUm93ghqjTaaN1p8ntwK8BZf5679gE3t1RNX47j7HXW9Xk5_0VfdRNmGpAj3WXw" alt="optiQ LLM Avatar">
+      </div>
+      <div>
+        <div class="bubble-text-content">
+          Ask anything, or ask it again in other words.
+        </div>
+        <div class="bubble-metadata">
+          <span>Just now</span> • <span class="spatial-vector-badge">Vector Node [0,0,0]</span>
+        </div>
+      </div>
+    </div>
+  </div>
+    <!-- Chat Bottom Input -->
+    <div class="chat-bottom-input-wrap">
+      <form id="chat-form" onsubmit="handleChatSubmit(event)">
+        <div class="chat-input-pill">
+          <i class="fa-solid fa-magnifying-glass" style="color: var(--text-muted); font-size: 13px;"></i>
+          <input autocomplete="off" class="chat-input-field" id="chat-input" placeholder="Ask anything, or repeat a question in other words..." type="text">
+          <button class="chat-mic-btn" id="mic-btn" onclick="toggleVoiceInput()" title="Voice input" type="button">
+            <i class="fa-solid fa-microphone"></i>
+          </button>
+          <button class="chat-send-btn" type="submit">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div></div>
+</section>
+<!-- SLIDE 2: ANALYTICS & RINGS VIEW -->
+<section class="slide-panel hidden" id="slide-2">
+<div class="analytics-slide-container">
+<div class="analytics-top-grid">
+<div class="kpi-card-3d">
+<div class="kpi-header">
+<span>Total Queries Handled</span>
+<i class="fa-solid fa-message" style="color: var(--accent-blue)"></i>
+</div>
+<div class="kpi-number" id="kpi-total-q">0</div>
+<span class="kpi-badge up"><i class="fa-solid fa-arrow-trend-up"></i> Live from the gateway</span>
+</div>
+<div class="kpi-card-3d">
+<div class="kpi-header">
+<span>Tokens Saved</span>
+<i class="fa-solid fa-bolt" style="color: var(--primary)"></i>
+</div>
+<div class="kpi-number" id="kpi-tokens-saved">0</div>
+<span class="kpi-badge up"><i class="fa-solid fa-shield"></i> Avoided redundance</span>
+</div>
+<div class="kpi-card-3d">
+<div class="kpi-header">
+<span>Simulated Spend Saved</span>
+<i class="fa-solid fa-indian-rupee-sign" style="color: var(--accent-amber)"></i>
+</div>
+<div class="kpi-number" id="kpi-money">₹0.00</div>
+<span class="kpi-badge up">Simulated at GPT-4o list prices</span>
+</div>
+<div class="kpi-card-3d">
+<div class="kpi-header">
+<span>Avg Cache-Hit Latency</span>
+<i class="fa-solid fa-gauge-high" style="color: var(--accent-purple)"></i>
+</div>
+<div class="kpi-number" id="kpi-latency">–</div>
+<span class="kpi-badge up">Cache hits, measured in this browser</span>
+</div>
+</div>
+<div class="analytics-main-grid">
+<!-- Ring Chart: Instant Cache Hit Rate -->
+<div class="chart-card-3d">
+<div class="chart-title-row">
+<h4 style="font-size: 15px; font-weight: 600; color: var(--text);">Semantic Cache Efficiency</h4>
+<span style="font-size: 12px; color: var(--primary); font-family: 'JetBrains Mono', monospace;">Live from the gateway</span>
+</div>
+<div class="rings-visual-cluster">
+<div class="svg-ring-wrap">
+<svg viewBox="0 0 100 100">
+<circle cx="50" cy="50" fill="transparent" r="40" stroke="rgba(255,255,255,0.06)" stroke-width="10"></circle>
+<circle cx="50" cy="50" fill="transparent" r="40" id="ring-hit" stroke="var(--primary)" stroke-dasharray="251.2" stroke-dashoffset="251.2" stroke-linecap="round" stroke-width="10"></circle>
+</svg>
+<div class="ring-val-inside" id="ring-hit-val">0%</div>
+</div>
+<div class="ring-legend">
+<div class="legend-item"><span class="legend-color" style="background: var(--primary);"></span> <span id="leg-hit">Answered from cache</span></div>
+<div class="legend-item"><span class="legend-color" style="background: rgba(255,255,255,0.15);"></span> <span id="leg-miss">Sent to a model</span></div>
+</div>
+</div>
+</div>
+<!-- Ring Chart: Latency Distribution -->
+<div class="chart-card-3d">
+<div class="chart-title-row">
+<h4 style="font-size: 15px; font-weight: 600; color: var(--text);">Cache Hit vs Model Call</h4>
+<span style="font-size: 12px; color: var(--accent-blue); font-family: 'JetBrains Mono', monospace;">Measured in this browser</span>
+</div>
+<div class="rings-visual-cluster">
+<div class="svg-ring-wrap">
+<svg viewBox="0 0 100 100">
+<circle cx="50" cy="50" fill="transparent" r="40" stroke="rgba(255,255,255,0.06)" stroke-width="10"></circle>
+<circle cx="50" cy="50" fill="transparent" r="40" id="ring-speed" stroke="var(--accent-blue)" stroke-dasharray="251.2" stroke-dashoffset="251.2" stroke-linecap="round" stroke-width="10"></circle>
+</svg>
+<div class="ring-val-inside" style="color: var(--accent-blue);" id="ring-speed-val">–</div>
+</div>
+<div class="ring-legend">
+<div class="legend-item"><span class="legend-color" style="background: var(--accent-blue);"></span> <span id="leg-speed-hit">Cache hit</span></div>
+<div class="legend-item"><span class="legend-color" style="background: rgba(255,255,255,0.15);"></span> <span id="leg-speed-model">Model call</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SLIDE 3: ARCHITECTURE & HOW IT WORKS -->
+<section class="slide-panel hidden" id="slide-3">
+<div class="arch-slide-container">
+<div class="arch-header">
+<div class="section-label" style="justify-content: center; margin-bottom: 8px;">
+<i class="fa-solid fa-microchip"></i>
+<span>High-Performance Pipeline</span>
+</div>
+<h2 style="font-size: 36px; font-weight: 700; color: var(--text); letter-spacing: -0.02em;">How optiQ LLM Operates</h2>
+<p style="color: var(--text-muted); font-size: 15px; margin-top: 8px;">Zero duplicated inferences through real-time 3D coordinate clustering.</p>
+</div>
+<div class="arch-cards-row">
+<div class="arch-card">
+<div class="step-num-glow">01</div>
+<h3>Cosine Embedding</h3>
+<p>Every developer query is transformed into a dense coordinate in spatial memory using fast a small local embedding model (all-MiniLM-L6-v2).</p>
+</div>
+<div class="arch-card">
+<div class="step-num-glow">02</div>
+<h3>3D Manifold Search</h3>
+<p>The vector query travels along active semantic nodes. If a previous validated response is within the radius, cache hit fires immediately.</p>
+</div>
+<div class="arch-card">
+<div class="step-num-glow">03</div>
+<h3>Smart Model Fallback</h3>
+<p>Novel queries that don't match existing memory are sent upstream to a Groq-hosted gpt-oss model, and immediately persisted for the whole team.</p>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- Footer Controller Bar -->
+<footer class="slider-footer-bar">
+<div class="slide-counter">
+<span id="slide-num-indicator">02 / 04</span>
+<div class="progress-track">
+<div class="progress-fill" id="slide-progress-fill" style="width: 50%;"></div>
+</div>
+</div>
+<div class="hint-pill">
+<span class="keyboard-badge">←</span>
+<span class="keyboard-badge">→</span>
+<span>Use arrow keys to navigate slides</span>
 </div>
 
-<header>
-  <div class="eyebrow">EcoLLM Setu · Query Routing Window</div>
-  <h1>Ask once. We route it right.</h1>
-  <p class="tagline">One counter for every question. Behind it, your query is checked against everything asked before, and sent down the fastest honest line to a real answer.</p>
-</header>
-
-<main>
-
-  <div class="counter">
-    <div class="counter-head">
-      <span>Counter 01 — General Enquiry</span>
-      <span id="counterClock"></span>
-    </div>
-    <div class="counter-body">
-      <div class="ask-row">
-        <input type="text" id="promptInput" placeholder="Type your question here…" autocomplete="off" />
-        <button id="micBtn" title="Ask by voice" aria-label="Ask by voice">🎙</button>
-        <button id="askBtn">Ask</button>
-      </div>
-      <div class="hint" id="hintText">Press Enter, or tap the mic to ask by voice · answered by a live AI gateway, not a script</div>
-      <label class="speaker-toggle">
-        <input type="checkbox" id="speakToggle" checked />
-        Read answers aloud
-      </label>
-
-      <div class="loading-row" id="loadingRow">
-        <span class="flicker"><span></span><span></span><span></span></span>
-        <span>Checking the counter, please wait…</span>
-      </div>
-
-      <div class="error-note" id="errorNote"></div>
-
-      <div class="ticket" id="ticket">
-        <div class="ticket-strip">
-          <span id="ticketId">TKT —</span>
-          <span class="status-flap" id="statusFlap">—</span>
-        </div>
-        <div class="ticket-answer" id="ticketAnswer"></div>
-        <div class="ticket-foot">
-          <span>Latency: <b id="ftLatency">—</b></span>
-          <span>Match confidence: <b id="ftSimilarity">—</b></span>
-          <span>Model: <b id="ftModel">—</b></span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-label">How the routing works</div>
-    <h2>Three lines, one counter</h2>
-    <div class="lines">
-      <div class="line l1">
-        <span class="tag">Local</span>
-        <h3>Semantic cache</h3>
-        <p>If someone has effectively asked this before, worded differently or not, the stored answer is handed back immediately. No AI call, no wait.</p>
-      </div>
-      <div class="line l2">
-        <span class="tag">Standard</span>
-        <h3>Regular service</h3>
-        <p>A genuinely new, everyday question is sent to a fast model built for straightforward answers.</p>
-      </div>
-      <div class="line l3">
-        <span class="tag">Express</span>
-        <h3>Heavy reasoning</h3>
-        <p>Code, math, and multi-step questions are detected and routed to a stronger model built to reason through them properly.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-label">Departure board</div>
-    <h2>Live counter activity</h2>
-    <div class="board" id="board">
-      <div class="stat"><div class="num" id="stTotal">—</div><div class="lbl">Queries handled</div></div>
-      <div class="stat"><div class="num" id="stHitRate">—</div><div class="lbl">Answered from cache</div></div>
-      <div class="stat"><div class="num" id="stHits">—</div><div class="lbl">Cache hits</div></div>
-      <div class="stat"><div class="num" id="stHeavy">—</div><div class="lbl">Sent to express line</div></div>
-      <div class="stat"><div class="num" id="stTokensSaved">—</div><div class="lbl">Tokens saved</div></div>
-      <div class="stat"><div class="num" id="stRupeesSaved">—</div><div class="lbl">₹ saved (simulated)</div></div>
-    </div>
-    <div class="board-note">Figures reflect this server session and reset if the gateway restarts. This is a live technical readout, not a marketing number.</div>
-  </div>
-
-</main>
-
-<footer>
-  EcoLLM Setu is a cost-optimization gateway for AI queries — built as a student project, running on free-tier infrastructure.<br/>
-  <a href="https://github.com/Bhavishyajeet/ecollm-proxy" target="_blank" rel="noopener">View the source on GitHub</a> · Not affiliated with any government service.
+<div class="arrow-controls">
+<button class="arrow-btn" id="btn-prev" onclick="prevSlide()" title="Previous slide">
+<i class="fa-solid fa-chevron-left"></i>
+</button>
+<button class="arrow-btn" id="btn-next" onclick="nextSlide()" title="Next slide">
+<i class="fa-solid fa-chevron-right"></i>
+</button>
+</div>
 </footer>
-
+</div>
 <script>
-  const API_BASE = window.location.origin;
-  const API_KEY = 'testkey123'; // dev/demo key — see .env API_KEYS_JSON; not safe for production as-is
-  function getSessionId(){
-  let sid = localStorage.getItem('ecollm_session_id');
-  if(!sid){
-    sid = (crypto.randomUUID ? crypto.randomUUID() : 'sid-' + Date.now() + '-' + Math.random().toString(36).slice(2));
-    localStorage.setItem('ecollm_session_id', sid);
-  }
-  return sid;
+// Slide Carousel Controller
+let currentSlide = 0;
+const totalSlides = 4;
+const track = document.getElementById('track');
+const panels = document.querySelectorAll('.slide-panel');
+const navButtons = document.querySelectorAll('.nav-tab-btn');
+const progressFill = document.getElementById('slide-progress-fill');
+const slideCounter = document.getElementById('slide-num-indicator');
+const prevBtn = document.getElementById('btn-prev');
+const nextBtn = document.getElementById('btn-next');
+
+function updateSlideView() {
+  panels.forEach((p, idx) => {
+    if (idx === currentSlide) {
+      p.classList.add('active');
+      p.classList.remove('hidden');
+    } else {
+      p.classList.remove('active');
+      p.classList.add('hidden');
+    }
+  });
+
+  navButtons.forEach((btn, idx) => {
+    btn.classList.toggle('active', idx === currentSlide);
+  });
+
+  const percent = ((currentSlide + 1) / totalSlides) * 100;
+  progressFill.style.width = percent + '%';
+  slideCounter.textContent = `0${currentSlide + 1} / 0${totalSlides}`;
+  prevBtn.disabled = currentSlide === 0;
+  nextBtn.disabled = currentSlide === totalSlides - 1;
 }
-const SESSION_ID = getSessionId();
 
-  function fmtClock(el){
-    const now = new Date();
-    el.textContent = now.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function goToSlide(idx) {
+  if (idx < 0 || idx >= totalSlides) return;
+  currentSlide = idx;
+  updateSlideView();
+  playAudioChirp(440 + currentSlide * 80, 0.08);
+}
+
+function nextSlide() {
+  if (currentSlide < totalSlides - 1) goToSlide(currentSlide + 1);
+}
+
+function prevSlide() {
+  if (currentSlide > 0) goToSlide(currentSlide - 1);
+}
+
+navButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    goToSlide(parseInt(btn.dataset.slide));
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') nextSlide();
+  if (e.key === 'ArrowLeft') prevSlide();
+});
+
+// Theme Toggle
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.classList.contains('dark');
+  if (isDark) {
+    html.classList.remove('dark');
+    html.classList.add('light');
+    document.getElementById('theme-icon').className = 'fa-solid fa-sun';
+    document.getElementById('theme-label').textContent = 'Theme: Light';
+  } else {
+    html.classList.remove('light');
+    html.classList.add('dark');
+    document.getElementById('theme-icon').className = 'fa-solid fa-moon';
+    document.getElementById('theme-label').textContent = 'Theme: Dark';
   }
-  setInterval(()=>{ fmtClock(document.getElementById('clock')); fmtClock(document.getElementById('counterClock')); }, 1000);
-  fmtClock(document.getElementById('clock')); fmtClock(document.getElementById('counterClock'));
+  playAudioChirp(520, 0.1);
+}
 
-  function genTicketId(){
-    const n = Math.floor(1000 + Math.random()*8999);
-    return 'TKT ' + n + '/' + new Date().getFullYear();
+// Shutter Animation
+let shutterMode = 'iris';
+function updateShutterMode(val) {
+  shutterMode = val;
+  const overlay = document.getElementById('shutter-overlay');
+  if (val === 'dual') {
+    overlay.classList.add('style-dual');
+  } else {
+    overlay.classList.remove('style-dual');
   }
+}
 
-  async function refreshStats(){
-    try{
-      const res = await fetch(API_BASE + '/stats', {cache:'no-store', headers:{'X-API-Key': API_KEY}});
-      const d = await res.json();
-      document.getElementById('gwStatus').textContent = 'online';
-      document.getElementById('stTotal').textContent = d.total_requests ?? 0;
-      document.getElementById('stHitRate').textContent = (d.cache_hit_rate_percent ?? 0) + '%';
-      document.getElementById('stHits').textContent = d.cache_hits ?? 0;
-      document.getElementById('stHeavy').textContent = d.heavy_routed ?? 0;
-      document.getElementById('stTokensSaved').textContent = d.total_tokens_saved ?? 0;
-      document.getElementById('stRupeesSaved').textContent = '₹' + (d.total_rupees_saved ?? 0);
-    }catch(e){
-      document.getElementById('gwStatus').textContent = 'offline';
-    }
-  }
-  refreshStats();
-  setInterval(refreshStats, 8000);
+function triggerCinematicShutter() {
+  const overlay = document.getElementById('shutter-overlay');
+  overlay.classList.remove('shutter-open');
+  overlay.classList.add('active');
+  document.body.classList.add('shutter-distorting');
+  playAudioChirp(220, 0.2);
 
-  const promptInput = document.getElementById('promptInput');
-  const askBtn = document.getElementById('askBtn');
-  const micBtn = document.getElementById('micBtn');
-  const speakToggle = document.getElementById('speakToggle');
-  const hintText = document.getElementById('hintText');
-  const loadingRow = document.getElementById('loadingRow');
-  const ticket = document.getElementById('ticket');
-  const errorNote = document.getElementById('errorNote');
+  setTimeout(() => {
+    overlay.classList.add('shutter-open');
+    setTimeout(() => {
+      overlay.classList.remove('active');
+      document.body.classList.remove('shutter-distorting');
+    }, 700);
+  }, 100);
+}
 
-  // ---------- voice input (Web Speech API) ----------
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognizer = null;
-  let isListening = false;
+// ---- optiQ LLM live backend (talks to the gateway on the same origin) ----
+const API_BASE = '';
+const API_KEY = new URLSearchParams(location.search).get('key') || 'PASTE_DEMO_KEY_HERE';
+const SESSION_ID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'sess-' + Date.now();
+const BOT_AVATAR = 'https://lh3.googleusercontent.com/aida-public/AB6AXuDk1zqaVWLvJYPh25YeHj_vPGkQzZTi739FCLhgIjJP5mIF-mv9lUQT2xeI-EhQe-fj27zeaqZDR5Ax4igJmm1hZeud9UX4nSPuwGFOJUk64RqbZOfC7YCL2xA6mkl39T7UdLWniTBKP3rwKhlvPxLLqaYiSFDM9jHnZUFAXkoHVitlbquzkI9ufJQgUm93ghqjTaaN1p8ntwK8BZf5679gE3t1RNX47j7HXW9Xk5_0VfdRNmGpAj3WXw';
+const hitMs = [];
+const modelMs = [];
 
-  if(SpeechRecognition){
-    recognizer = new SpeechRecognition();
-    recognizer.lang = 'en-IN';
-    recognizer.interimResults = false;
-    recognizer.maxAlternatives = 1;
+function avg(list) { return list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0; }
+function setText(id, value) { const el = document.getElementById(id); if (el) el.textContent = value; }
 
-    recognizer.onstart = () => {
-      isListening = true;
-      micBtn.classList.add('listening');
-      hintText.textContent = 'Listening… speak your question now.';
-    };
-    recognizer.onend = () => {
-      isListening = false;
-      micBtn.classList.remove('listening');
-      hintText.textContent = 'Press Enter, or tap the mic to ask by voice · answered by a live AI gateway, not a script';
-    };
-    recognizer.onerror = (e) => {
-      isListening = false;
-      micBtn.classList.remove('listening');
-      errorNote.textContent = 'Could not hear you clearly (' + e.error + '). Please try again or type your question.';
-      errorNote.classList.add('show');
-    };
-    recognizer.onresult = (e) => {
-      const heard = e.results[0][0].transcript;
-      promptInput.value = heard;
-      ask();
-    };
+function addChatMessage(text, sender, meta) {
+  const container = document.getElementById('chat-messages');
+  const wrap = document.createElement('div');
+  wrap.className = `chat-bubble-wrap ${sender}`;
+  const avatar = sender === 'user'
+    ? '<div class="bubble-avatar user-av">U</div>'
+    : `<div class="bubble-avatar bot-av"><img src="${BOT_AVATAR}" alt="optiQ LLM Avatar" /></div>`;
+  const metaStyle = sender === 'user' ? ' style="justify-content: flex-end;"' : '';
+  wrap.innerHTML = `${avatar}<div><div class="bubble-text-content"></div><div class="bubble-metadata"${metaStyle}></div></div>`;
+  wrap.querySelector('.bubble-text-content').textContent = text;
+  wrap.querySelector('.bubble-metadata').textContent = meta || (sender === 'user' ? 'Just now' : '');
+  container.appendChild(wrap);
+  container.scrollTop = container.scrollHeight;
+  playAudioChirp(sender === 'user' ? 380 : 540, 0.08);
+  return wrap;
+}
 
-    micBtn.addEventListener('click', () => {
-      if(isListening){ recognizer.stop(); return; }
-      errorNote.classList.remove('show');
-      try{ recognizer.start(); }catch(e){ /* already started, ignore */ }
+function setBubble(wrap, text, meta) {
+  wrap.querySelector('.bubble-text-content').textContent = text;
+  wrap.querySelector('.bubble-metadata').textContent = meta;
+  const container = document.getElementById('chat-messages');
+  container.scrollTop = container.scrollHeight;
+}
+
+const ERROR_TEXT = {
+  401: 'The API key was rejected. Open this page with ?key=YOUR_KEY at the end of the address.',
+  422: 'The request was not valid. The prompt must be 1 to 2000 characters.',
+  429: 'Too many requests right now. Wait a few seconds and try again.',
+  502: 'The model provider returned an internal error.',
+  503: 'Could not reach the model provider.',
+  504: 'The model provider timed out.'
+};
+
+async function ask(prompt) {
+  addChatMessage(prompt, 'user');
+  const bubble = addChatMessage('Thinking...', 'bot', 'Checking the cache');
+  const started = performance.now();
+  try {
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+      body: JSON.stringify({ prompt: prompt, session_id: SESSION_ID })
     });
-  }else{
-    micBtn.classList.add('unsupported');
-    micBtn.title = 'Voice input is not supported in this browser — try Chrome';
-  }
-
-  // ---------- voice output (Speech Synthesis) ----------
-  function speak(text){
-    if(!speakToggle.checked) return;
-    if(!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'en-IN';
-    utter.rate = 1;
-    window.speechSynthesis.speak(utter);
-  }
-
-  async function ask(){
-    const prompt = promptInput.value.trim();
-    if(!prompt) return;
-
-    askBtn.disabled = true;
-    loadingRow.classList.add('show');
-    ticket.classList.remove('show');
-    errorNote.classList.remove('show');
-
-    const started = performance.now();
-    try{
-        const res = await fetch(API_BASE + '/chat', {
-        method:'POST',
-        headers:{'Content-Type':'application/json', 'X-API-Key': API_KEY},
-        body: JSON.stringify({prompt, session_id: SESSION_ID})
-      });
-      if(!res.ok) throw new Error('Gateway returned ' + res.status);
-      const data = await res.json();
-      const elapsed = Math.round(performance.now() - started);
-
-      const source = data.source || 'unknown';
-      let flapClass = 'standard', flapText = 'STANDARD LINE';
-      if(source === 'cache'){ flapClass='cache'; flapText='LOCAL — CACHE'; }
-      else if(source === 'groq_heavy'){ flapClass='heavy'; flapText='EXPRESS LINE'; }
-      else if(source === 'groq_standard'){ flapClass='standard'; flapText='STANDARD LINE'; }
-
-      document.getElementById('ticketId').textContent = genTicketId();
-      const flap = document.getElementById('statusFlap');
-      flap.className = 'status-flap ' + flapClass;
-      flap.textContent = flapText;
-
-      document.getElementById('ticketAnswer').textContent = data.answer || '(no answer returned)';
-      document.getElementById('ftLatency').textContent = elapsed + ' ms';
-
-      const sim = data.similarity ?? data.best_similarity;
-      document.getElementById('ftSimilarity').textContent = (sim !== undefined && sim !== null) ? (sim*100).toFixed(1) + '%' : '—';
-      document.getElementById('ftModel').textContent = data.model_used || (source === 'cache' ? 'cached response' : '—');
-
-      ticket.classList.add('show');
-      speak(data.answer || '');
-      refreshStats();
-    }catch(err){
-      errorNote.textContent = 'The counter could not be reached. ' + err.message + ' — make sure the gateway is running.';
-      errorNote.classList.add('show');
-    }finally{
-      askBtn.disabled = false;
-      loadingRow.classList.remove('show');
+    const ms = Math.round(performance.now() - started);
+    if (!res.ok) {
+      setBubble(bubble, ERROR_TEXT[res.status] || `Something went wrong (HTTP ${res.status}).`, 'Error');
+      return;
     }
+    const data = await res.json();
+    if (data.source === 'cache') {
+      hitMs.push(ms);
+      setBubble(bubble, data.answer || '', `Cache hit · similarity ${Number(data.similarity).toFixed(3)} · ${ms} ms · about ${data.tokens_saved} tokens saved`);
+    } else {
+      modelMs.push(ms);
+      const tokens = (data.prompt_tokens || 0) + (data.completion_tokens || 0);
+      setBubble(bubble, data.answer || '', `Model call · ${data.model_used} · ${ms} ms · ${tokens} tokens`);
+    }
+    refreshStats();
+  } catch (err) {
+    setBubble(bubble, 'Could not reach the gateway. Is the server running?', 'Error');
+  }
+}
+
+function handleChatSubmit(e) {
+  e.preventDefault();
+  const input = document.getElementById('chat-input');
+  const val = input.value.trim();
+  if (!val) return;
+  input.value = '';
+  ask(val);
+}
+
+function sendPreset(text) {
+  goToSlide(1);
+  ask(text);
+}
+
+async function refreshStats() {
+  try {
+    const res = await fetch(`${API_BASE}/stats`, { headers: { 'X-API-Key': API_KEY } });
+    if (res.ok) {
+      const s = await res.json();
+      const rate = Number(s.cache_hit_rate_percent) || 0;
+      setText('kpi-total-q', s.total_requests);
+      setText('kpi-tokens-saved', Number(s.total_tokens_saved).toLocaleString());
+      setText('kpi-money', '₹' + Number(s.total_rupees_saved).toFixed(2));
+      setText('ring-hit-val', rate.toFixed(0) + '%');
+      setText('leg-hit', `Answered from cache (${rate.toFixed(0)}%)`);
+      setText('leg-miss', `Sent to a model (${(100 - rate).toFixed(0)}%)`);
+      const ring = document.getElementById('ring-hit');
+      if (ring) ring.setAttribute('stroke-dashoffset', (251.2 * (1 - rate / 100)).toFixed(1));
+    }
+  } catch (err) { /* gateway not reachable, keep the last values */ }
+  const h = avg(hitMs);
+  const m = avg(modelMs);
+  setText('kpi-latency', hitMs.length ? Math.round(h) + ' ms' : '–');
+  if (hitMs.length && modelMs.length) {
+    setText('ring-speed-val', (m / h).toFixed(0) + '×');
+    setText('leg-speed-hit', `Cache hit (average ${Math.round(h)} ms)`);
+    setText('leg-speed-model', `Model call (average ${Math.round(m)} ms)`);
+    const ring = document.getElementById('ring-speed');
+    if (ring) ring.setAttribute('stroke-dashoffset', (251.2 * Math.min(h / m, 1)).toFixed(1));
+  }
+}
+window.addEventListener('DOMContentLoaded', refreshStats);
+setInterval(refreshStats, 5000);
+
+function clearChatLog() {
+  const container = document.getElementById('chat-messages');
+  container.innerHTML = `
+    <div class="chat-bubble-wrap bot">
+      <div class="bubble-avatar bot-av">
+        <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDk1zqaVWLvJYPh25YeHj_vPGkQzZTi739FCLhgIjJP5mIF-mv9lUQT2xeI-EhQe-fj27zeaqZDR5Ax4igJmm1hZeud9UX4nSPuwGFOJUk64RqbZOfC7YCL2xA6mkl39T7UdLWniTBKP3rwKhlvPxLLqaYiSFDM9jHnZUFAXkoHVitlbquzkI9ufJQgUm93ghqjTaaN1p8ntwK8BZf5679gE3t1RNX47j7HXW9Xk5_0VfdRNmGpAj3WXw" alt="optiQ LLM Avatar" />
+      </div>
+      <div>
+        <div class="bubble-text-content">
+          Ask anything, or ask it again in other words.
+        </div>
+        <div class="bubble-metadata">
+          <span>Just now</span> • <span class="spatial-vector-badge">Vector Node [0,0,0]</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function selectRoute(el, name) {
+  document.querySelectorAll('.model-option').forEach(o => o.classList.remove('active'));
+  el.classList.add('active');
+  playAudioChirp(490, 0.05);
+}
+
+function toggleVoiceInput() {
+  const btn = document.getElementById('mic-btn');
+  btn.classList.toggle('active');
+  playAudioChirp(btn.classList.contains('active') ? 600 : 300, 0.1);
+}
+
+// Audio Engine (Web Audio API)
+let audioCtx = null;
+let audioEnabled = true;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function toggleAudio() {
+  audioEnabled = !audioEnabled;
+  const btn = document.getElementById('audio-btn');
+  const label = document.getElementById('audio-btn-label');
+  const sub = document.getElementById('drone-badge-sub');
+  
+  if (audioEnabled) {
+    btn.className = 'audio-toggle-btn active';
+    label.textContent = 'AUDIO FX: ON';
+    sub.textContent = 'DRONE: LIVE';
+    playAudioChirp(520, 0.1);
+  } else {
+    btn.className = 'audio-toggle-btn muted';
+    label.textContent = 'AUDIO FX: OFF';
+    sub.textContent = 'DRONE: MUTED';
+  }
+}
+
+function playAudioChirp(freq, dur) {
+  if (!audioEnabled) return;
+  try {
+    initAudio();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+
+// Three.js 3D Spatial Background Scene
+let scene, camera, renderer;
+let wireframeSphere, innerCore, orbitalRings = [], floatingCubes = [];
+let mouseX = 0, mouseY = 0;
+
+function initThreeBackground() {
+  const canvas = document.getElementById('webgl-bg');
+  scene = new THREE.Scene();
+
+  camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.z = 10.5;
+
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  // Central rotating 3D emerald/teal wireframe geodesic sphere/icosahedron
+  const icoGeo = new THREE.IcosahedronGeometry(3.1, 1);
+  const icoMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.45
+  });
+  wireframeSphere = new THREE.Mesh(icoGeo, icoMat);
+  scene.add(wireframeSphere);
+
+  // Glowing inner core (tilted translucent emerald/teal cube)
+  const coreGeo = new THREE.BoxGeometry(1.55, 1.55, 1.55);
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.22
+  });
+  innerCore = new THREE.Mesh(coreGeo, coreMat);
+  innerCore.rotation.set(0.45, 0.6, 0.2);
+  scene.add(innerCore);
+
+  // Large tilted glowing blue/teal orbital rings surrounding it
+  const ringConfigs = [
+    { radius: 4.1, tube: 0.045, color: 0x0ea5e9, opacity: 0.42, rotX: 1.15, rotY: 0.35, rotZ: 0.1 },
+    { radius: 4.75, tube: 0.04, color: 0x0284c7, opacity: 0.36, rotX: -0.95, rotY: 0.55, rotZ: 0.4 },
+    { radius: 5.3, tube: 0.03, color: 0x38bdf8, opacity: 0.25, rotX: 0.45, rotY: -1.1, rotZ: 0.2 }
+  ];
+
+  ringConfigs.forEach(cfg => {
+    const ringGeo = new THREE.TorusGeometry(cfg.radius, cfg.tube, 16, 128);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: cfg.color,
+      transparent: true,
+      opacity: cfg.opacity
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.set(cfg.rotX, cfg.rotY, cfg.rotZ);
+    scene.add(ring);
+    orbitalRings.push(ring);
+  });
+
+  // Floating glowing square/cube particles (emerald, cyan, and white)
+  const particleColors = [0x34d399, 0x38bdf8, 0xffffff, 0x10b981];
+  const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+
+  for (let i = 0; i < 160; i++) {
+    const color = particleColors[Math.floor(Math.random() * particleColors.length)];
+    const mat = new THREE.MeshBasicMaterial({
+      color: color,
+      transparent: true,
+      opacity: Math.random() * 0.65 + 0.25
+    });
+    const cube = new THREE.Mesh(cubeGeo, mat);
+    const scale = Math.random() * 0.08 + 0.03;
+    cube.scale.set(scale, scale, scale);
+
+    cube.position.set(
+      (Math.random() - 0.5) * 24,
+      (Math.random() - 0.5) * 14,
+      (Math.random() - 0.5) * 12 - 2
+    );
+
+    cube.userData = {
+      vx: (Math.random() - 0.5) * 0.004,
+      vy: (Math.random() - 0.5) * 0.004,
+      rx: (Math.random() - 0.5) * 0.015,
+      ry: (Math.random() - 0.5) * 0.015
+    };
+
+    scene.add(cube);
+    floatingCubes.push(cube);
   }
 
-  askBtn.addEventListener('click', ask);
-  promptInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') ask(); });
+  window.addEventListener('mousemove', (e) => {
+    mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  animateThreeBackground();
+}
+
+function animateThreeBackground() {
+  requestAnimationFrame(animateThreeBackground);
+
+  if (wireframeSphere) {
+    wireframeSphere.rotation.y += 0.0022;
+    wireframeSphere.rotation.x += 0.001;
+  }
+
+  if (innerCore) {
+    innerCore.rotation.y -= 0.0035;
+    innerCore.rotation.x += 0.002;
+  }
+
+  orbitalRings.forEach((ring, idx) => {
+    ring.rotation.z += (idx % 2 === 0 ? 0.0018 : -0.0014);
+    ring.rotation.y += 0.0008;
+  });
+
+  floatingCubes.forEach(cube => {
+    cube.position.x += cube.userData.vx;
+    cube.position.y += cube.userData.vy;
+    cube.rotation.x += cube.userData.rx;
+    cube.rotation.y += cube.userData.ry;
+
+    if (cube.position.x > 12) cube.position.x = -12;
+    if (cube.position.x < -12) cube.position.x = 12;
+    if (cube.position.y > 7) cube.position.y = -7;
+    if (cube.position.y < -7) cube.position.y = 7;
+  });
+
+  // Subtle camera parallax
+  camera.position.x += (mouseX * 0.6 - camera.position.x) * 0.03;
+  camera.position.y += (-mouseY * 0.4 - camera.position.y) * 0.03;
+  camera.lookAt(scene.position);
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  initThreeBackground();
+  triggerCinematicShutter();
+  updateSlideView();
+});
 </script>
 
-</body>
-</html>
+
+<script>
+const historySessionsData = {
+  'session-1': {
+    title: 'Spatial memory query routing',
+    sub: 'Active session • Memory Gateway',
+    messages: [
+      { sender: 'bot', text: "Hello! I am your 3D spatial memory chatbot for optiQ LLM. Ask any question. If you or your coworkers have asked something similar before, I'll answer instantly from spatial memory without billing new tokens!", meta: 'Just now • Vector Node [0,0,0]' }
+    ]
+  },
+  'session-2': {
+    title: 'Vector deduplication across clusters',
+    sub: 'Restored from Today, 09:15 AM',
+    messages: [
+      { sender: 'user', text: 'How does optiQ LLM prevent duplicate vector embeddings across engineering teams?' },
+      { sender: 'bot', text: 'optiQ LLM projects all query embeddings into an index cluster. When cosine similarity is >= 0.5, existing cached reasoning paths are fetched directly in 12ms.', meta: 'Instant hit • Saved 142 Tokens' }
+    ]
+  },
+  'session-3': {
+    title: 'Sub-0.5 cosine threshold memory queries',
+    sub: 'Restored from Yesterday',
+    messages: [
+      { sender: 'user', text: 'What happens when similarity is exactly 0.49?' },
+      { sender: 'bot', text: 'At 0.49, the query is deemed novel. It routes through the LLM gateway with contextual nearest-neighbor priming to minimize token overhead.', meta: 'Gateway Route • Saved 380 Tokens' }
+    ]
+  },
+  'session-4': {
+    title: 'API gateway fallback with Claude 3.5',
+    sub: 'Restored from Yesterday',
+    messages: [
+      { sender: 'user', text: 'Can we configure Claude 3.5 Sonnet as the primary fallback?' },
+      { sender: 'bot', text: 'Yes, Claude 3.5 Sonnet and GPT-4o can be configured as fallback upstream targets in Settings. Cached completions persist across your team.', meta: 'Model Synced • Saved 512 Tokens' }
+    ]
+  },
+  'session-5': {
+    title: 'Spatial indexing latency benchmark',
+    sub: 'Restored from May 18',
+    messages: [
+      { sender: 'user', text: 'Show recent retrieval speed distributions.' },
+      { sender: 'bot', text: 'Median retrieval latency across 4,200 requests is 11.8ms, representing an 86% memory hit rate.', meta: 'Cache Hit • Saved 840 Tokens' }
+    ]
+  },
+  'session-6': {
+    title: 'Enterprise token quota optimization',
+    sub: 'Restored from May 16',
+    messages: [
+      { sender: 'user', text: 'Estimate monthly savings for 50 active devs.' },
+      { sender: 'bot', text: 'With 64% deduplication, an estimated 1.2M tokens and ₹480/day are saved by the cluster.', meta: 'Analysis • Saved 1.2k Tokens' }
+    ]
+  }
+};
+
+function toggleChatHistory() {
+  const panel = document.getElementById('chat-history-panel');
+  const btn = document.getElementById('btn-toggle-history');
+  if (!panel) return;
+  panel.classList.toggle('collapsed');
+  if (btn) {
+    if (panel.classList.contains('collapsed')) {
+      btn.style.borderColor = 'var(--border-subtle)';
+      btn.style.color = 'var(--text-muted)';
+    } else {
+      btn.style.borderColor = 'var(--primary)';
+      btn.style.color = 'var(--primary)';
+    }
+  }
+  playAudioChirp(460, 0.08);
+}
+
+function startNewChat() {
+  document.querySelectorAll('.history-item-btn').forEach(b => b.classList.remove('active'));
+  const titleEl = document.getElementById('active-chat-title');
+  const subEl = document.getElementById('active-chat-subtitle');
+  if (titleEl) titleEl.textContent = 'optiQ LLM Assistant';
+  if (subEl) subEl.textContent = 'Answers from memory first, routes novel questions to models';
+  clearChatLog();
+  const input = document.getElementById('chat-input');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+  playAudioChirp(580, 0.1);
+}
+
+function loadChatSession(sessionId) {
+  const session = historySessionsData[sessionId];
+  if (!session) return;
+  
+  document.querySelectorAll('.history-item-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.id === sessionId);
+  });
+  
+  const titleEl = document.getElementById('active-chat-title');
+  const subEl = document.getElementById('active-chat-subtitle');
+  if (titleEl) titleEl.textContent = session.title;
+  if (subEl) subEl.textContent = session.sub;
+  
+  const container = document.getElementById('chat-messages');
+  if (!container) return;
+  container.innerHTML = '';
+  
+  session.messages.forEach(msg => {
+    if (msg.sender === 'user') {
+      const userWrap = document.createElement('div');
+      userWrap.className = 'chat-bubble-wrap user';
+      userWrap.innerHTML = `
+        <div class="bubble-avatar user-av">U</div>
+        <div>
+          <div class="bubble-text-content">${msg.text}</div>
+          <div class="bubble-metadata" style="justify-content: flex-end;">Just now</div>
+        </div>
+      `;
+      container.appendChild(userWrap);
+    } else {
+      const botWrap = document.createElement('div');
+      botWrap.className = 'chat-bubble-wrap bot';
+      botWrap.innerHTML = `
+        <div class="bubble-avatar bot-av" style="width: 48px; height: 48px; background: transparent; border: none; box-shadow: none; overflow: visible; display: flex; align-items: center; justify-content: center;">
+          <img alt="optiQ LLM Avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBssR-mkIZuoJAMaiN-_IXtu9kD2K6USffSPExebG2CZ6Gg7P-4SD7-geqUT1-IzteoG6so9BHIVyObxjfQZCAt8X_QcVxUU2aRCbnSDBonkp6cPbR_TgmRcXQlRgt5cxQgeewQH2eChOtRU_51JJ5SGufYAlNvjTeBi0dUVVkb3FLf3MMAkM-GMgcM_SRdca_QCpXEvv4t4BAJKYlonaA7roPan_xIIdjsLy_EXRaKypgY7E2pp5DOuQ" style="width: 100%; height: 100%; object-fit: contain; transform: scale(3.6); filter: drop-shadow(0 0 10px rgba(52, 211, 153, 0.45)); display: block;" />
+        </div>
+        <div>
+          <div class="bubble-text-content">${msg.text}</div>
+          <div class="bubble-metadata">
+            <span>${msg.meta || 'Instant hit'}</span>
+          </div>
+        </div>
+      `;
+      container.appendChild(botWrap);
+    }
+  });
+  container.scrollTop = container.scrollHeight;
+  playAudioChirp(520, 0.08);
+}
+
+function filterHistoryChats(query) {
+  const q = (query || '').toLowerCase().trim();
+  const items = document.querySelectorAll('.history-item-btn');
+  items.forEach(item => {
+    const title = item.querySelector('.history-item-title').textContent.toLowerCase();
+    item.style.display = title.includes(q) ? 'flex' : 'none';
+  });
+}
+</script></body></html>

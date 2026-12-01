@@ -1,16 +1,30 @@
-# EcoLLM-Proxy
+# optiQ LLM
+
+> **Formerly EcoLLM-Proxy.** The project was renamed optiQ LLM. The repository name and a few paths still say `ecollm-proxy`.
+
+## SYNAPSE Hackathon: Track 02 (AI & Intelligent Automation)
+
+optiQ LLM was built for the **SYNAPSE hackathon (28 to 29 November 2026), Track 02: AI & Intelligent Automation**.
+
+**Why it fits the track.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (about 0.02 s in our runs, against 1 to 13 s for a model call on a free tier), and local guards keep look-alike questions apart.
+
+**Run the demo** (Git Bash, from `gateway/`): `bash demo.sh`. It starts the gateway with a demo rate limit, fills the cache with generic questions and opens the web interface.
+
+**What we measured:** 65 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the team, rupee savings are simulated, and the 0.90 threshold was not tuned on a full benchmark. See the limitations below.
+
+**Team:** [Team name], [member names]
 
 An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
 ## What this is
 
-EcoLLM-Proxy sits between a client and an LLM provider (Groq, free tier). Before any query reaches the LLM, it passes through two cost-saving layers:
+optiQ LLM sits between a client and an LLM provider (Groq, free tier). Before any query reaches the LLM, it passes through two cost-saving layers:
 
 1. **Semantic cache** — a local ChromaDB vector store checks whether a semantically similar question has been answered before. If so, the cached answer is returned instantly, with zero LLM cost. The cache includes four safeguards beyond raw similarity matching (see "Cache safety mechanisms" below): TTL-based expiry, a time-sensitive keyword bypass, a numeric entity-leak guard, and a curated category-mismatch guard.
 2. **Tiered routing** — on a cache miss, a lightweight heuristic decides whether the query needs a stronger reasoning model (code, math, long/complex prompts) or a standard one, and routes accordingly.
 
 The same gateway serves three different front doors:
-- **Bhavishya** — a rule-based Python desktop assistant (voice + text) that forwards any command it doesn't recognize to EcoLLM-Proxy instead of failing.
+- **Bhavishya** — a rule-based Python desktop assistant (voice + text) that forwards any command it doesn't recognize to optiQ LLM instead of failing.
 - **A web UI** (`/ui`) — a zero-install browser page with voice input/output built on the browser's native Web Speech API (no Python, no PyAudio). Styled around an Indian railway reservation counter: every answer comes back as a stamped "ticket," and a live "departure board" shows running totals including simulated cost savings.
 - **A live dashboard** (`dashboard.py`, Streamlit) — real-time gateway metrics plus historical benchmark visualization.
 
@@ -235,7 +249,7 @@ ecollm-proxy/
 │   └── requirements.txt
 │
 ├── assistant/                 # Bhavishya - rule-based voice/text assistant
-│   ├── bhavishya.py            # wake-word + typed commands, falls back to EcoLLM-Proxy
+│   ├── bhavishya.py            # wake-word + typed commands, falls back to optiQ LLM
 │   └── requirements.txt        # separate deps (pyttsx3, SpeechRecognition, PyAudio, requests)
 │
 └── README.md
