@@ -12,7 +12,7 @@ optiQ LLM was built for the **SYNAPSE hackathon (28 to 29 November 2026), Track 
 
 **What we measured:** 65 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the team, rupee savings are simulated, and the 0.90 threshold was not tuned on a full benchmark. See the limitations below.
 
-**Team:** [Team name], [member names]
+**Team:** [Eco-Warriors], [Bhavishyajeet Singla Nikhil Ghalawat Mohit Singh Khushi Gautam ]
 
 An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
