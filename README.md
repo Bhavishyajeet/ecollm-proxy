@@ -97,7 +97,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 ## Automated test suite
 
-54 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+65 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
@@ -107,6 +107,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 | Routing heuristic (`router.py`) | 4 | Pure function tests, no mocking needed |
 | Groq client (`llm_client.py`) | 2 | Async client, run via `pytest.mark.asyncio` — the real `.create()` call is mocked; `unittest.mock` auto-detects the target is async and substitutes an `AsyncMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
+| Order and negation guard (`cache.py`) | 11 | Pure function tests: reordered pairs ("a square is a rectangle"), negation words, and paraphrases that must still hit |
 
 Run with:
 ```bash
@@ -231,7 +232,7 @@ ecollm-proxy/
 │   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
 │   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
 │   │   └── router.py         # heuristic: does this prompt need the heavy model?
-│   ├── tests/                 # pytest suite — 54 tests across all modules above
+│   ├── tests/                 # pytest suite — 65 tests across all modules above
 │   │   └── conftest.py       # autouse fixture: resets the rate limiter before every test
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
@@ -404,7 +405,7 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (54 tests, all mocked, covers every module)
+- [x] Automated pytest suite (65 tests, all mocked, covers every module)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
