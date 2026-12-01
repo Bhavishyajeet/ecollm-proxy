@@ -1,20 +1,32 @@
-from pydantic import BaseModel, Field, field_validator
-from fastapi import FastAPI, Request, HTTPException, Depends
+import asyncio
+import os
+import logging
+from contextlib import asynccontextmanager
+
 import groq
-from app.cache import check_cache, store_in_cache
-from app.llm_client import ask_groq
-from app.router import needs_heavy_model
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-import logging
+
 from app.auth import verify_api_key
+from app.cache import check_cache, store_in_cache
+from app.embeddings import embed_text
+from app.seed import seed_cache
+from app.llm_client import ask_groq, NO_INFO_PHRASE
+from app.router import needs_heavy_model
+
+load_dotenv()
+RATE_LIMIT = os.getenv("RATE_LIMIT", "10/minute")
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
 
 def _new_stats_bucket() -> dict:
     return {
@@ -39,7 +51,19 @@ USD_TO_INR = 83
 
 ASSUMED_COMPLETION_TOKENS = 150
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    embed_text("warm up")  # first-inference cost at startup, not on a request
+    seed_task = asyncio.create_task(seed_cache()) if os.getenv("SEED_ON_START") == "1" else None
+    yield
+    if seed_task:
+        seed_task.cancel()
+
+
+app = FastAPI(title="optiQ LLM", lifespan=lifespan)
+
+
 def get_client_key(request: Request) -> str:
     return getattr(request.state, "client_id", "NOT SET")
 
@@ -61,8 +85,9 @@ class ChatRequest(BaseModel):
             raise ValueError("Prompt cannot be empty or whitespace-only")
         return value
 
+
 @app.post("/chat")
-@limiter.limit("10/minute")
+@limiter.limit(RATE_LIMIT)
 async def chat(request: Request, chat_request: ChatRequest, client_id: str = Depends(verify_api_key)):
     if client_id not in stats["by_client"]:
         stats["by_client"][client_id] = _new_stats_bucket()
@@ -118,7 +143,9 @@ async def chat(request: Request, chat_request: ChatRequest, client_id: str = Dep
     except groq.GroqError:
         raise HTTPException(status_code=500, detail="Unexpected error calling Groq API")
 
-    store_in_cache(chat_request.prompt, result["answer"], session_id=chat_request.session_id)
+    # Do not cache "not in the FAQ" replies, so a later FAQ update is not shadowed
+    if NO_INFO_PHRASE not in result["answer"]:
+        store_in_cache(chat_request.prompt, result["answer"], session_id=chat_request.session_id)
 
     return {
         "answer": result["answer"],
@@ -128,7 +155,6 @@ async def chat(request: Request, chat_request: ChatRequest, client_id: str = Dep
         "completion_tokens": result["completion_tokens"],
         "best_similarity": similarity,
     }
-
 
 
 @app.get("/stats")

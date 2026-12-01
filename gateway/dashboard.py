@@ -3,8 +3,8 @@ import pandas as pd
 import plotly.express as px
 import requests
 
-st.set_page_config(page_title="EcoLLM-Proxy Dashboard", layout="wide")
-st.title("EcoLLM-Proxy — Dashboard")
+st.set_page_config(page_title="optiQ LLM Dashboard", layout="wide")
+st.title("optiQ LLM — Dashboard")
 
 # --- Live gateway stats ---
 st.subheader("Live Gateway Stats")

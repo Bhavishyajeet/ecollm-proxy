@@ -1,0 +1,34 @@
+What is the capital of India?
+What is photosynthesis?
+Who painted the Mona Lisa?
+Who wrote the novel Pride and Prejudice?
+What is the largest ocean on Earth?
+What is the chemical symbol for gold?
+How many bones are in the adult human body?
+What is the speed of light in a vacuum?
+Why is the sky blue?
+What causes the seasons on Earth?
+What is the boiling point of water at sea level?
+What is the largest planet in the solar system?
+What is DNA?
+What is gravity?
+How do vaccines work?
+What is recursion?
+What is a linked list?
+What is the difference between a stack and a queue?
+What is Big O notation?
+What is a REST API?
+What is a mutex?
+What is a database index?
+What is the difference between TCP and UDP?
+What is object-oriented programming?
+What is machine learning?
+What is a hash table?
+How does binary search work?
+What is Git used for?
+What is cloud computing?
+What is the Pythagorean theorem?
+What is a prime number?
+What is the area of a circle?
+What is the capital of Punjab, India?
+Is a square a rectangle?

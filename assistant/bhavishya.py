@@ -97,7 +97,7 @@ ECOLLM_API_URL = "http://127.0.0.1:8000/chat"
 
 def ask_ecollm(query):
     """
-    Forwards an unmatched query to the EcoLLM-Proxy gateway.
+    Forwards an unmatched query to the optiQ LLM gateway.
     Returns (answer, source) on success, or (None, None) if the gateway
     is unreachable (e.g. the server isn't running).
     """
@@ -107,7 +107,7 @@ def ask_ecollm(query):
         data = response.json()
         return data.get("answer"), data.get("source")
     except requests.exceptions.RequestException as e:
-        print(f"[EcoLLM-Proxy Error]: {e}")
+        print(f"[optiQ LLM Error]: {e}")
         return None, None
 
 def keyboard_input_thread():
@@ -354,14 +354,14 @@ if __name__ == "__main__":
             speak("Initializing system camera interface...")
             subprocess.run('start microsoft.windows.camera:', shell=True)
 
-# 13. EcoLLM-Proxy fallback (with Google search as backup if gateway is down)
+# 13. optiQ LLM fallback (with Google search as backup if gateway is down)
         else:
             speak("Let me think about that for a moment, Sir.")
             answer, source = ask_ecollm(query)
 
             if answer:
                 speak(answer)
-                print(f"[EcoLLM-Proxy]: source={source}")
+                print(f"[optiQ LLM]: source={source}")
             else:
                 clean_search = query.replace("search", "").replace("google", "").strip()
                 if not clean_search:
