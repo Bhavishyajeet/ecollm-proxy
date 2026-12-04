@@ -6,7 +6,7 @@
 
 optiQ LLM has been under development since April 2026. It was **not** made at a hackathon. A one-command demo script and a demo rehearsal were later prepared with the SYNAPSE hackathon (28 to 29 November 2026, Track 02: AI & Intelligent Automation) in mind.
 
-**Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by three teammates.
+**Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by Nikhil Ghalawat, Mohit Singh and Khushi Gautam.
 
 **What it is, in one line.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (about 0.02 s in our runs, against 1 to 13 s for a model call on a free tier), and local guards keep look-alike questions apart.
 
