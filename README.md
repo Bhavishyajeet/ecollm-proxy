@@ -2,17 +2,17 @@
 
 > **Formerly EcoLLM-Proxy.** The project was renamed optiQ LLM. The repository name and a few paths still say `ecollm-proxy`.
 
-## SYNAPSE Hackathon: Track 02 (AI & Intelligent Automation)
+## Development and credits
 
-optiQ LLM was built for the **SYNAPSE hackathon (28 to 29 November 2026), Track 02: AI & Intelligent Automation**.
+optiQ LLM has been under development since April 2026. It was **not** made at a hackathon. A one-command demo script and a demo rehearsal were later prepared with the SYNAPSE hackathon (28 to 29 November 2026, Track 02: AI & Intelligent Automation) in mind.
 
-**Why it fits the track.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (about 0.02 s in our runs, against 1 to 13 s for a model call on a free tier), and local guards keep look-alike questions apart.
+**Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by three teammates.
+
+**What it is, in one line.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (about 0.02 s in our runs, against 1 to 13 s for a model call on a free tier), and local guards keep look-alike questions apart.
 
 **Run the demo** (Git Bash, from `gateway/`): `bash demo.sh`. It starts the gateway with a demo rate limit, fills the cache with generic questions and opens the web interface.
 
-**What we measured:** 65 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the team, rupee savings are simulated, and the 0.90 threshold was not tuned on a full benchmark. See the limitations below.
-
-**Team:** [Eco-Warriors], [Bhavishyajeet Singla Nikhil Ghalawat Mohit Singh Khushi Gautam ]
+**What we measured:** 65 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the developers, not by independent users, rupee savings are simulated, and the 0.90 threshold was not tuned on a full benchmark. See the limitations below.
 
 An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
