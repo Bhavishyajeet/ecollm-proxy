@@ -493,6 +493,26 @@ _FLIP_WORDS = {"not", "no", "never", "without", "only", "except", "none", "neith
 _SHORT_TERMS = {"goa", "usa", "uk"}
 
 
+_HTTP_CONTEXT = re.compile(r"\b(http|https|error|errors|status|code|codes|response|exception)\b", re.IGNORECASE)
+
+
+def _private_entities(text: str) -> set:
+    """Identifiers that must stay inside one session. Years (1900-2100) and 3-digit HTTP status
+    codes next to a word like error/status/code are public: they must still match between
+    prompts, but they are not private."""
+    entities = _extract_entities(text)
+    http_context = bool(_HTTP_CONTEXT.search(text))
+
+    def is_public(e: str) -> bool:
+        if not e.isdigit():
+            return False
+        if len(e) == 4 and 1900 <= int(e) <= 2100:      # a year, e.g. "world cup 2018"
+            return True
+        return http_context and len(e) == 3 and 100 <= int(e) <= 599
+
+    return {e for e in entities if not is_public(e)}
+
+
 def _extract_confusable_terms(text: str, category: set) -> set:
     lowered = text.lower()
     found = set()
@@ -529,10 +549,6 @@ def _extract_entities(text: str) -> set:
     return {m.upper() for m in matches if sum(c.isdigit() for c in m) >= 3}
 
 
-def _extract_confusable_terms(text: str, category: set) -> set:
-    lowered = text.lower()
-    return {term for term in category if term in lowered}
-
 
 def _has_category_mismatch(prompt_a: str, prompt_b: str) -> bool:
     for category in _CONFUSABLE_CATEGORIES:
@@ -543,22 +559,38 @@ def _has_category_mismatch(prompt_a: str, prompt_b: str) -> bool:
                 return True
     return False
 
+_ANTONYM_WORDS = {w for pair in _ANTONYM_PAIRS for w in pair}
+_WORD_ENDINGS = ("", "s", "es", "ed", "d", "er", "r", "est", "st", "ing", "ly")
+
+
+def _antonym_words_in(text: str) -> set:
+    """Antonym-list words present as whole words, allowing common endings
+    (largest -> large, increases -> increase) but not substrings (know != no, good != go)."""
+    found = set()
+    for token in _simple_tokens(text):
+        for ending in _WORD_ENDINGS:
+            if ending and not token.endswith(ending):
+                continue
+            root = token[:len(token) - len(ending)]
+            for candidate in (root, root + "e"):
+                if candidate in _ANTONYM_WORDS:
+                    found.add(candidate)
+    return found
+
+
 def _has_antonym_mismatch(prompt_a: str, prompt_b: str) -> bool:
-    lowered_a = prompt_a.lower()
-    lowered_b = prompt_b.lower()
+    words_a = _antonym_words_in(prompt_a)
+    words_b = _antonym_words_in(prompt_b)
 
     for word1, word2 in _ANTONYM_PAIRS:
-        a_has_1 = word1 in lowered_a
-        a_has_2 = word2 in lowered_a
-        b_has_1 = word1 in lowered_b
-        b_has_2 = word2 in lowered_b
-
-        if (a_has_1 and b_has_2 and not a_has_2 and not b_has_1):
+        if (word1 in words_a and word2 in words_b and word2 not in words_a and word1 not in words_b):
             return True
-        if (a_has_2 and b_has_1 and not a_has_1 and not b_has_2):
+        if (word2 in words_a and word1 in words_b and word1 not in words_a and word2 not in words_b):
             return True
 
     return False
+
+
 def _extract_negated_bases(text: str) -> set:
     lowered = text.lower()
     matches = _PREFIX_PATTERN.findall(lowered)
@@ -566,24 +598,39 @@ def _extract_negated_bases(text: str) -> set:
 
 
 def _has_negation_prefix_mismatch(prompt_a: str, prompt_b: str) -> bool:
-    lowered_a = prompt_a.lower()
-    lowered_b = prompt_b.lower()
-
+    words_a = set(_simple_tokens(prompt_a))
+    words_b = set(_simple_tokens(prompt_b))
     negated_bases_a = _extract_negated_bases(prompt_a)
     negated_bases_b = _extract_negated_bases(prompt_b)
 
     for base in negated_bases_a:
-        if base in lowered_b and base not in negated_bases_b:
+        if base in words_b and base not in negated_bases_b:
             return True
-
     for base in negated_bases_b:
-        if base in lowered_a and base not in negated_bases_a:
+        if base in words_a and base not in negated_bases_a:
             return True
-        
-
     return False
+
+
 def _is_time_sensitive(prompt: str) -> bool:
     return bool(_TIME_SENSITIVE_PATTERN.search(prompt))
+
+
+def _candidate_rejections(prompt: str, cached_prompt: str, session_id, cached_session_id) -> list:
+    """Booleans in guard order: numeric ID, session, category, antonym, negation prefix, order/negation."""
+    incoming_entities = _extract_entities(prompt)
+    cached_entities = _extract_entities(cached_prompt)
+    entity_mismatch = bool(incoming_entities or cached_entities) and incoming_entities != cached_entities
+    needs_session = bool(_private_entities(prompt))
+    session_mismatch = needs_session and (session_id is None or cached_session_id != session_id)
+    return [
+        entity_mismatch,
+        (not entity_mismatch) and session_mismatch,
+        _has_category_mismatch(prompt, cached_prompt),
+        _has_antonym_mismatch(prompt, cached_prompt),
+        _has_negation_prefix_mismatch(prompt, cached_prompt),
+        _has_order_or_negation_mismatch(prompt, cached_prompt),
+    ]
 
 
 def check_cache(prompt: str, session_id: str = None):
@@ -611,24 +658,7 @@ def check_cache(prompt: str, session_id: str = None):
 
         cached_prompt = metadata["prompt"]
 
-        incoming_entities = _extract_entities(prompt)
-        cached_entities = _extract_entities(cached_prompt)
-        if (incoming_entities or cached_entities) and incoming_entities != cached_entities:
-            continue
-        if incoming_entities:
-            cached_session_id = metadata.get("session_id")
-            if session_id is None or cached_session_id != session_id:
-                continue
-
-        if _has_category_mismatch(prompt, cached_prompt):
-            continue
-
-        if _has_antonym_mismatch(prompt, cached_prompt):
-            continue
-
-        if _has_negation_prefix_mismatch(prompt, cached_prompt):
-            continue
-        if _has_order_or_negation_mismatch(prompt, cached_prompt):
+        if any(_candidate_rejections(prompt, cached_prompt, session_id, metadata.get("session_id"))):
             continue
 
         cached_at = metadata.get("created_at", 0)
