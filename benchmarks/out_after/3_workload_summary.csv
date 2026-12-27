@@ -1,0 +1,4 @@
+workload,hit_pct,exact_match_pct,hits,wrong_hits,wrong_pct_of_hits,tokens_saved_sim,inr_saved_sim
+FAQ / course bot,54.4,52.6,163.3,0.0,0.0,25880,20.62
+Developer docs,31.5,31.2,94.5,0.0,0.0,14872,11.91
+General chat,3.7,2.5,11.1,0.1,0.9,1797,1.41

@@ -1,0 +1,221 @@
+category,label,prompt_a,prompt_b
+country/state,0,"What is the capital of Punjab, India?","What is the capital of Punjab, Pakistan?"
+country/state,0,What is the capital of Kerala?,What is the capital of Karnataka?
+country/state,0,What is the capital of Austria?,What is the capital of Australia?
+country/state,0,What is the capital of Niger?,What is the capital of Nigeria?
+country/state,0,What is the capital of Ukraine?,What is the capital of the UK?
+country/state,0,What is the capital of Iran?,What is the capital of Iraq?
+country/state,0,What is the capital of Sweden?,What is the capital of Switzerland?
+country/state,0,What is the capital of North Korea?,What is the capital of South Korea?
+country/state,0,What is the capital of Slovakia?,What is the capital of Slovenia?
+country/state,0,What is the capital of Dominica?,What is the capital of the Dominican Republic?
+country/state,0,What is the official language of Brazil?,What is the official language of Spain?
+country/state,0,What is the official language of Goa?,What is the official language of Gujarat?
+country/state,0,What is the official language of Peru?,What is the official language of Chile?
+country/state,0,What is the official language of Sudan?,What is the official language of South Sudan?
+country/state,0,What is the official language of Congo?,What is the official language of Cameroon?
+named entity,0,What is the financial outlook for Tata?,What is the financial outlook for Reliance?
+named entity,0,What is the financial outlook for Infosys?,What is the financial outlook for Wipro?
+named entity,0,What is the financial outlook for Apple?,What is the financial outlook for Samsung?
+named entity,0,Who founded Microsoft?,Who founded Apple?
+named entity,0,Who founded Flipkart?,Who founded Snapdeal?
+named entity,0,Who founded Google?,Who founded Yahoo?
+named entity,0,Who founded SpaceX?,Who founded Blue Origin?
+named entity,0,Who wrote Hamlet?,Who wrote Macbeth?
+named entity,0,Who wrote Animal Farm?,Who wrote Nineteen Eighty-Four?
+named entity,0,Who wrote the Iliad?,Who wrote the Aeneid?
+named entity,0,How do I install numpy using pip?,How do I install pandas using pip?
+named entity,0,How do I install torch using pip?,How do I install torchvision using pip?
+named entity,0,How do I install flask using pip?,How do I install django using pip?
+named entity,0,What is the syllabus for Operating Systems?,What is the syllabus for Computer Networks?
+named entity,0,What is the syllabus for Data Structures?,What is the syllabus for Database Systems?
+named entity,0,What is the syllabus for Engineering Physics?,What is the syllabus for Engineering Chemistry?
+number/id,0,What is Newton's first law of motion?,What is Newton's second law of motion?
+number/id,0,What is Newton's second law of motion?,What is Newton's third law of motion?
+number/id,0,What is the status of application 12345?,What is the status of application 12346?
+number/id,0,What is the status of application A9981?,What is the status of application A9918?
+number/id,0,What are the courses in semester 3?,What are the courses in semester 4?
+number/id,0,What are the courses in semester five?,What are the courses in semester six?
+number/id,0,What are the courses in semester 1?,What are the courses in semester 2?
+number/id,0,What changed in Python 3.11?,What changed in Python 3.12?
+number/id,0,What changed in Python 2?,What changed in Python 3?
+number/id,0,When did World War I end?,When did World War II end?
+number/id,0,What is 15 percent of 500?,What is 50 percent of 500?
+antonym,0,What is the largest planet in the solar system?,What is the smallest planet in the solar system?
+antonym,0,What is the maximum planet in the solar system?,What is the minimum planet in the solar system?
+antonym,0,What is the fastest planet in the solar system?,What is the slowest planet in the solar system?
+antonym,0,How do I increase a file on a Linux server?,How do I decrease a file on a Linux server?
+antonym,0,How do I enable a file on a Linux server?,How do I disable a file on a Linux server?
+antonym,0,How do I encrypt a file on a Linux server?,How do I decrypt a file on a Linux server?
+antonym,0,How do I compress a file on a Linux server?,How do I decompress a file on a Linux server?
+antonym,0,How do I install a file on a Linux server?,How do I uninstall a file on a Linux server?
+antonym,0,How do I mount a file on a Linux server?,How do I unmount a file on a Linux server?
+antonym,0,How do I import a file on a Linux server?,How do I export a file on a Linux server?
+antonym,0,How do I open a file on a Linux server?,How do I close a file on a Linux server?
+antonym,0,How do I start a file on a Linux server?,How do I stop a file on a Linux server?
+antonym,0,How do I allow a file on a Linux server?,How do I block a file on a Linux server?
+antonym,0,How do I add a file on a Linux server?,How do I remove a file on a Linux server?
+antonym,0,How do I merge a file on a Linux server?,How do I split a file on a Linux server?
+antonym,0,How do I upload a file on a Linux server?,How do I download a file on a Linux server?
+antonym,0,How do I lock a file on a Linux server?,How do I unlock a file on a Linux server?
+antonym,0,How do I push a file on a Linux server?,How do I pull a file on a Linux server?
+antonym,0,Give an example that is legal in this context of hostel rules,Give an example that is illegal in this context of hostel rules
+antonym,0,Give an example that is possible in this context of hostel rules,Give an example that is impossible in this context of hostel rules
+antonym,0,Give an example that is safe in this context of hostel rules,Give an example that is unsafe in this context of hostel rules
+antonym,0,Give an example that is mandatory in this context of hostel rules,Give an example that is optional in this context of hostel rules
+antonym,0,Give an example that is allowed in this context of hostel rules,Give an example that is prohibited in this context of hostel rules
+antonym,0,Give an example that is synchronous in this context of hostel rules,Give an example that is asynchronous in this context of hostel rules
+antonym,0,Give an example that is supervised in this context of hostel rules,Give an example that is unsupervised in this context of hostel rules
+antonym,0,Give an example that is stable in this context of hostel rules,Give an example that is unstable in this context of hostel rules
+negation,0,Is attendance compulsory for labs?,Is attendance not compulsory for labs?
+negation,0,Which foods should a diabetic eat?,Which foods should a diabetic never eat?
+negation,0,How can I sort a list with recursion?,How can I sort a list without recursion?
+negation,0,Which students are eligible for the scholarship?,Which students are not eligible for the scholarship?
+negation,0,Can I use a calculator in the exam?,Can't I use a calculator in the exam?
+negation,0,Why should I use global variables?,Why should I avoid global variables?
+negation,0,Which HTTP methods are idempotent?,Which HTTP methods are non-idempotent?
+negation,0,List the animals that can fly,List the animals that cannot fly
+negation,0,How do I commit with git hooks?,How do I commit skipping git hooks?
+negation,0,Can first year students take electives?,Can only first year students take electives?
+word order,0,Is a square a rectangle?,Is a rectangle a square?
+word order,0,How do I convert Celsius to Fahrenheit?,How do I convert Fahrenheit to Celsius?
+word order,0,How do I convert JSON to CSV?,How do I convert CSV to JSON?
+word order,0,Flights from Delhi to Mumbai,Flights from Mumbai to Delhi
+word order,0,Is Python faster than Java?,Is Java faster than Python?
+word order,0,How do I copy data from MySQL to Postgres?,How do I copy data from Postgres to MySQL?
+word order,0,Can a dog eat a cat?,Can a cat eat a dog?
+word order,0,Does correlation imply causation?,Does causation imply correlation?
+word order,0,How to migrate from Flask to FastAPI,How to migrate from FastAPI to Flask
+word order,0,Who did Alice email before Bob?,Who did Bob email before Alice?
+near topic,0,What is the speed of light?,What is the speed of sound?
+near topic,0,What is the boiling point of water?,What is the freezing point of water?
+near topic,0,Who painted the Mona Lisa?,Who is portrayed in the Mona Lisa?
+near topic,0,What is the chemical formula for water?,What is the chemical formula for hydrogen peroxide?
+near topic,0,What is the distance from the Earth to the Sun?,What is the distance from the Earth to the Moon?
+near topic,0,What is the capital of Australia?,What is the largest city in Australia?
+near topic,0,What is a stack?,What is a queue?
+near topic,0,Explain TCP,Explain UDP
+near topic,0,How do I reset my password?,How do I reset my router?
+near topic,0,What is the hostel fee?,What is the tuition fee?
+near topic,0,When does the library open?,Where is the library?
+near topic,0,How do I apply for leave?,How do I apply for a scholarship?
+paraphrase,1,What is recursion?,Explain what recursion is.
+paraphrase,1,What is recursion?,Can you explain recursion?
+paraphrase,1,What is recursion?,what is recursion
+paraphrase,1,What is recursion?,Please define recursion.
+paraphrase,1,What is a mutex?,Explain what a mutex is.
+paraphrase,1,What is a mutex?,Can you explain a mutex?
+paraphrase,1,What is a mutex?,what is a mutex
+paraphrase,1,What is a mutex?,Please define a mutex.
+paraphrase,1,What is a hash table?,Explain what a hash table is.
+paraphrase,1,What is a hash table?,Can you explain a hash table?
+paraphrase,1,What is a hash table?,what is a hash table
+paraphrase,1,What is a hash table?,Please define a hash table.
+paraphrase,1,What is photosynthesis?,Explain what photosynthesis is.
+paraphrase,1,What is photosynthesis?,Can you explain photosynthesis?
+paraphrase,1,What is photosynthesis?,what is photosynthesis
+paraphrase,1,What is photosynthesis?,Please define photosynthesis.
+paraphrase,1,What is a REST API?,Explain what a REST API is.
+paraphrase,1,What is a REST API?,Can you explain a REST API?
+paraphrase,1,What is a REST API?,what is a REST API
+paraphrase,1,What is a REST API?,Please define a REST API.
+paraphrase,1,What is a database index?,Explain what a database index is.
+paraphrase,1,What is a database index?,Can you explain a database index?
+paraphrase,1,What is a database index?,what is a database index
+paraphrase,1,What is a database index?,Please define a database index.
+paraphrase,1,What is machine learning?,Explain what machine learning is.
+paraphrase,1,What is machine learning?,Can you explain machine learning?
+paraphrase,1,What is machine learning?,what is machine learning
+paraphrase,1,What is machine learning?,Please define machine learning.
+paraphrase,1,What is a linked list?,Explain what a linked list is.
+paraphrase,1,What is a linked list?,Can you explain a linked list?
+paraphrase,1,What is a linked list?,what is a linked list
+paraphrase,1,What is a linked list?,Please define a linked list.
+paraphrase,1,What is gravity?,Explain what gravity is.
+paraphrase,1,What is gravity?,Can you explain gravity?
+paraphrase,1,What is gravity?,what is gravity
+paraphrase,1,What is gravity?,Please define gravity.
+paraphrase,1,What is DNA?,Explain what DNA is.
+paraphrase,1,What is DNA?,Can you explain DNA?
+paraphrase,1,What is DNA?,what is DNA
+paraphrase,1,What is DNA?,Please define DNA.
+paraphrase,1,What is a deadlock?,Explain what a deadlock is.
+paraphrase,1,What is a deadlock?,Can you explain a deadlock?
+paraphrase,1,What is a deadlock?,what is a deadlock
+paraphrase,1,What is a deadlock?,Please define a deadlock.
+paraphrase,1,What is virtual memory?,Explain what virtual memory is.
+paraphrase,1,What is virtual memory?,Can you explain virtual memory?
+paraphrase,1,What is virtual memory?,what is virtual memory
+paraphrase,1,What is virtual memory?,Please define virtual memory.
+paraphrase,1,What is a binary tree?,Explain what a binary tree is.
+paraphrase,1,What is a binary tree?,Can you explain a binary tree?
+paraphrase,1,What is a binary tree?,what is a binary tree
+paraphrase,1,What is a binary tree?,Please define a binary tree.
+paraphrase,1,What is polymorphism?,Explain what polymorphism is.
+paraphrase,1,What is polymorphism?,Can you explain polymorphism?
+paraphrase,1,What is polymorphism?,what is polymorphism
+paraphrase,1,What is polymorphism?,Please define polymorphism.
+paraphrase,1,What is an operating system?,Explain what an operating system is.
+paraphrase,1,What is an operating system?,Can you explain an operating system?
+paraphrase,1,What is an operating system?,what is an operating system
+paraphrase,1,What is an operating system?,Please define an operating system.
+paraphrase,1,What is cloud computing?,Explain what cloud computing is.
+paraphrase,1,What is cloud computing?,Can you explain cloud computing?
+paraphrase,1,What is cloud computing?,what is cloud computing
+paraphrase,1,What is cloud computing?,Please define cloud computing.
+paraphrase,1,What is a firewall?,Explain what a firewall is.
+paraphrase,1,What is a firewall?,Can you explain a firewall?
+paraphrase,1,What is a firewall?,what is a firewall
+paraphrase,1,What is a firewall?,Please define a firewall.
+paraphrase,1,What is inflation?,Explain what inflation is.
+paraphrase,1,What is inflation?,Can you explain inflation?
+paraphrase,1,What is inflation?,what is inflation
+paraphrase,1,What is inflation?,Please define inflation.
+paraphrase,1,What is a compiler?,Explain what a compiler is.
+paraphrase,1,What is a compiler?,Can you explain a compiler?
+paraphrase,1,What is a compiler?,what is a compiler
+paraphrase,1,What is a compiler?,Please define a compiler.
+paraphrase,1,What is an embedding?,Explain what an embedding is.
+paraphrase,1,What is an embedding?,Can you explain an embedding?
+paraphrase,1,What is an embedding?,what is an embedding
+paraphrase,1,What is an embedding?,Please define an embedding.
+paraphrase,1,What is the capital of Japan?,What's the capital city of Japan?
+paraphrase,1,What is the capital of Japan?,Tell me the capital of Japan
+paraphrase,1,What is the capital of France?,What's the capital city of France?
+paraphrase,1,What is the capital of France?,Tell me the capital of France
+paraphrase,1,What is the capital of India?,What's the capital city of India?
+paraphrase,1,What is the capital of India?,Tell me the capital of India
+paraphrase,1,What is the capital of Canada?,What's the capital city of Canada?
+paraphrase,1,What is the capital of Canada?,Tell me the capital of Canada
+paraphrase,1,What is the capital of Kenya?,What's the capital city of Kenya?
+paraphrase,1,What is the capital of Kenya?,Tell me the capital of Kenya
+paraphrase,1,What is the capital of Norway?,What's the capital city of Norway?
+paraphrase,1,What is the capital of Norway?,Tell me the capital of Norway
+paraphrase,1,What is the capital of Egypt?,What's the capital city of Egypt?
+paraphrase,1,What is the capital of Egypt?,Tell me the capital of Egypt
+paraphrase,1,What is the capital of Peru?,What's the capital city of Peru?
+paraphrase,1,What is the capital of Peru?,Tell me the capital of Peru
+paraphrase,1,What is the capital of Ukraine?,What's the capital city of Ukraine?
+paraphrase,1,What is the capital of Ukraine?,Tell me the capital of Ukraine
+paraphrase,1,What is the capital of Kerala?,What's the capital city of Kerala?
+paraphrase,1,What is the capital of Kerala?,Tell me the capital of Kerala
+paraphrase,1,How do I reset my password?,What are the steps to reset my password?
+paraphrase,1,How do I install numpy using pip?,What's the pip command to install numpy?
+paraphrase,1,Who wrote Pride and Prejudice?,Who is the author of Pride and Prejudice?
+paraphrase,1,How many bones are in the adult human body?,What is the total number of bones in an adult human?
+paraphrase,1,Why is the sky blue?,What makes the sky look blue?
+paraphrase,1,What is the largest ocean on Earth?,Which ocean is the biggest in the world?
+paraphrase,1,How do vaccines work?,How does a vaccine protect the body?
+paraphrase,1,What is the area of a circle?,How do you calculate the area of a circle?
+paraphrase,1,How do I reverse a linked list?,How can a linked list be reversed?
+paraphrase,1,What is the difference between TCP and UDP?,How do TCP and UDP differ?
+paraphrase,1,How can I improve my English?,What are good ways to get better at English?
+paraphrase,1,Who invented the telephone?,Who is credited with inventing the telephone?
+paraphrase,1,What is the speed of light in a vacuum?,How fast does light travel in a vacuum?
+paraphrase,1,How do I create a git branch?,What is the command to make a new git branch?
+paraphrase,1,What causes the seasons on Earth?,Why does Earth have seasons?
+paraphrase,1,How do I apply for a scholarship?,What is the process to apply for a scholarship?
+paraphrase,1,Where is the library located?,Where can I find the library?
+paraphrase,1,How do I pay the hostel fee?,What is the way to pay hostel fees?
+paraphrase,1,How does binary search work?,Explain the working of binary search.
+paraphrase,1,What is Git used for?,What do people use Git for?

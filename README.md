@@ -240,7 +240,8 @@ ecollm-proxy/
 │   ├── eval/
 │   │   ├── eval_dataset.csv  # 47 hand-written prompts across 3 categories
 │   │   ├── run_benchmark.py  # runs the eval set through /chat, records results
-│   │   └── results_run*.csv  # benchmark output, one file per run
+│   │   ├── results_run3_final.csv  # benchmark output used in the write-up
+│   │   └── archive/          # earlier runs, kept as evidence (run 1 predates the column fix)
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
 │   ├── test_async_groq.py    # manual standalone script verifying AsyncGroq against the real API (excluded from pytest)
 │   ├── test_limiter_order.py # manual standalone script proving FastAPI runs Depends before slowapi's key_func (excluded from pytest)
