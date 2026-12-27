@@ -1,0 +1,13 @@
+workload,threshold,hit_pct,wrong_pct_of_hits
+FAQ / course bot,0.8,59.1,0.0
+FAQ / course bot,0.85,56.8,0.0
+FAQ / course bot,0.9,55.0,0.0
+FAQ / course bot,0.95,53.3,0.0
+Developer docs,0.8,29.5,0.0
+Developer docs,0.85,28.6,0.0
+Developer docs,0.9,28.1,0.0
+Developer docs,0.95,27.9,0.0
+General chat,0.8,4.9,1.4
+General chat,0.85,4.5,0.0
+General chat,0.9,4.0,0.0
+General chat,0.95,3.4,0.0

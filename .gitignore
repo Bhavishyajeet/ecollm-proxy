@@ -1,16 +1,18 @@
-gateway/venv/
-assistant/venv/
-gateway/data/chroma_db/
-gateway/__pycache__/
-gateway/app/__pycache__/
-assistant/__pycache__/
-gateway/.env
-**/__pycache__/
-test_chroma_db/.env
+# environments and secrets
+.env
+**/.env
 venv/
-data/
-test_chroma_db/
+.venv/
+# python
 __pycache__/
+*.pyc
 .pytest_cache/
+# local data and runtime files
+data/
+gateway/data/chroma_db/
+test_chroma_db/
 *.log
 .demo_url
+# benchmark intermediates (re-created by the scripts)
+benchmarks/emb/
+benchmarks/scores_*.npz

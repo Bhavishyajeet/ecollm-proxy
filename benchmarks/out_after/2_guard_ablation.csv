@@ -1,0 +1,17 @@
+set,step,true_hit_pct,false_hit_pct,true_hits,false_hits
+qqp,similarity only,42.71,6.61,63753,16867
+qqp,+ time-sensitive,40.51,6.36,60459,16226
+qqp,+ numeric ID,40.16,6.11,59949,15586
+qqp,+ session,39.74,6.08,59313,15495
+qqp,+ country/state,39.42,5.9,58836,15057
+qqp,+ antonym,39.37,5.85,58758,14917
+qqp,+ negation prefix,39.23,5.83,58563,14868
+qqp,+ order/negation,37.77,5.48,56373,13966
+traps,similarity only,85.83,35.0,103,35
+traps,+ time-sensitive,85.83,33.0,103,33
+traps,+ numeric ID,85.83,33.0,103,33
+traps,+ session,85.83,33.0,103,33
+traps,+ country/state,85.83,32.0,103,32
+traps,+ antonym,85.83,30.0,103,30
+traps,+ negation prefix,85.83,26.0,103,26
+traps,+ order/negation,85.83,11.0,103,11
