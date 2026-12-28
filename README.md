@@ -8,6 +8,8 @@ optiQ LLM has been under development since April 2026. It was **not** made at a 
 
 **Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by Nikhil Gahlawat, Mohit Singh and Khushi Gautam. The project was carried out under the mentorship of **Dr. Vijay Verma**.
 
+**AI assistance.** AI tools were used in this project. The December 2026 offline evaluation was run with AI assistance: its scripts, the 220 trap and paraphrase pairs, the workload questions and the router prompts are AI-written. The code fixes it led to (the `december-fixes` patch with its 10 added tests) and the later repository cleanup were also written with AI assistance, as were the structure and wording of the project draft and the December edits to this README. The measurements and test results come from running the code. The earlier external review in issue #9 used a friend's teacher and an AI critique tool.
+
 **What it is, in one line.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (median 42.5 ms in our latency runs, against a median of 1.30 s on the standard model route and 5.08 s on the heavy route, about 50 runs each), and local guards keep look-alike questions apart.
 
 **Run the demo** (Git Bash, from `gateway/`): `bash demo.sh`. It starts the gateway with a demo rate limit, fills the cache with generic questions and opens the web interface.
@@ -326,7 +328,15 @@ Then follow the Setup steps above. Each collaborator needs their own free Groq A
 
 ## Deployment status
 
-A free-tier deployment to Render was attempted; the build succeeded after fixing a dependency conflict (see incident #7 below), but the running application originally exceeded Render's free-tier memory limit (512MB) once `torch`, `sentence-transformers`, and `chromadb` all loaded together. This has since been fixed by switching to an ONNX-based embedding runtime (see "Deployment memory fix" above), which measured at 218.1 MB of app import cost — comfortably within the free-tier limit. An actual live deployment attempt against this fix is the next step.
+optiQ LLM is **not currently deployed anywhere**, so there is no live link to try. The repository is public and the system runs locally by following the setup steps above. Free-tier deployment was attempted on two platforms, and each attempt failed for a reason that follows from how the gateway is built. The observations below are the author's; the explanations are likely causes, not confirmed results.
+
+| Platform | What was observed | Reading of the cause |
+|---|---|---|
+| Render, first attempt | The build succeeded (after fixing a dependency conflict, incident #7), but the running service was killed for exceeding the 512 MB free-tier memory limit. | `torch`, `sentence-transformers` and `chromadb` loaded together. Fixed by moving the embeddings to ONNX (218.1 MB at import, see "Deployment memory fix" above). |
+| Render, most recent attempt | The service ran, but each time the site was used again after being left alone, the application had restarted and the cache was empty. | Likely cause: the free instance restarts or sleeps when idle and its storage is not persistent, so the ChromaDB cache on local disk and the in-memory statistics and rate counters were lost. The exact cause has not been confirmed from the platform logs. |
+| Vercel | The core caching layer did not work, so the service could not do what it is built for. | Serverless functions are short-lived and stateless, with no durable local disk or in-process memory between requests, so a ChromaDB cache and in-memory counters cannot persist. Without the cache the service is only a router in front of Groq. This is a mismatch with the design, not a configuration slip. |
+
+The cache is the central feature of the project, so a host that cannot keep it makes a deployment pointless. A working deployment will need either a single always-on instance with a persistent disk, or an external vector store, together with a shared store for statistics and rate-limit counters. None of these options has been tried yet, and no number in this README comes from a deployed service.
 
 ## Security note
 
@@ -359,7 +369,7 @@ Documented here deliberately — these are genuine engineering findings, not jus
 
 **8. Free-tier hosting memory limit hit at runtime, not build time.** The Render build succeeded, but the running service was killed for exceeding the 512MB free-tier memory cap. Root-caused to `torch` + `sentence-transformers` + `chromadb` all loading together; fixed later by switching to an ONNX-based embedding runtime (see "Deployment memory fix" above). **Lesson:** a successful build is not the same as a successful deploy — and memory profiling should happen before choosing a hosting tier, not after being killed by it.
 
-**9. Cache safety gaps identified by external review, not internal testing.** A structured critique (a friend's professor + an AI review tool) identified real weaknesses the project's own benchmark hadn't surfaced: no protection against serving one user's identifier-specific answer to another, no expiry for time-sensitive answers, and no cost figures visible in the live UI. All three fixed and verified. **Lesson:** a project's own test suite reflects what its author thought to test for; an external, adversarially-minded review consistently finds a different, often more security-relevant class of issue.
+**9. Cache safety gaps identified by external review, not internal testing.** A structured critique (a friend's teacher + an AI review tool) identified real weaknesses the project's own benchmark hadn't surfaced: no protection against serving one user's identifier-specific answer to another, no expiry for time-sensitive answers, and no cost figures visible in the live UI. All three fixed and verified. **Lesson:** a project's own test suite reflects what its author thought to test for; an external, adversarially-minded review consistently finds a different, often more security-relevant class of issue.
 
 **10. A "the fix broke everything" report that was actually the fix working correctly.** After adding the numeric entity-leak guard, a test showed every question failing to hit the cache. Isolated the cause through progressively narrower tests before finding the core logic was correct — the specific test case (two prompts with *different* ID numbers) was supposed to miss, by design. **Lesson:** when a fix appears to break something, isolate each layer before assuming the new code is wrong.
 
@@ -383,7 +393,7 @@ Documented here deliberately — these are genuine engineering findings, not jus
 
 **20. Scoring the guards on 404,288 labelled question pairs found three defects the unit tests could not (fixed).** Unit tests only use examples the author thought of. Running the real guard code over the public Quora Question Pairs set, and counting for each guard how many true paraphrases it rejected against how many wrong pairs it stopped, exposed: (a) `_extract_confusable_terms` was defined twice in `cache.py`, and the second definition silently overrode the first, so the whole-word handling of short names ("UK", "USA", "Goa") never ran; (b) the antonym and negation-prefix guards matched raw substrings, the same flaw as issue #18 in another place; (c) years such as 2018 and HTTP status codes such as 429 counted as private identifiers, so identical questions from different users missed the cache, which pushed the developer-documentation workload below plain exact matching. After the fixes, true hits on the Quora pairs at threshold 0.90 rose from 35.04% to 37.77% while false hits rose from 5.18% to 5.48%, and the share of served hits that were wrong slipped from 20.2% to 19.9%. The fixes were chosen after seeing where the guards lost hits on Quora, so that gain is partly tuned to that set. **Lesson:** measure each guard's cost (true hits lost) as well as its benefit (wrong hits stopped), and measure it on data you did not write.
 
-**21. The router sent only a small share of complex prompts to the heavy model, and a classifier that looked better was worse.** On 48 AI-written complex prompts the keyword router chose the heavy model for 5 (10%); on 25 fresh prompts, 4 (16%). It also sent plain English such as "class 12" to the heavy model. Revised patterns reach 47 of 48 on the first set (which was used to design them) but only 10 of 25 on the fresh set (68% accuracy, one false heavy). A classifier on the existing embedding scored 94% on the fresh prompts, but run on 4,000 real Quora questions it would have sent about 30% of them to the heavy model (the patterns send 0.58%), because the simple training prompts were easier than real traffic; it was not adopted. These prompt sets are small and AI-written. **Lesson:** a model that scores well on prompts you wrote can still fail on real traffic; check it on real data before trusting the number.
+**21. The router sent only a small share of complex prompts to the heavy model, and a classifier that looked better was worse.** On 48 AI-written complex prompts the keyword router chose the heavy model for 5 (10%); on 25 fresh prompts, 4 (16%). It also sent plain English such as "class 12" to the heavy model. Revised patterns reach 47 of 48 on the first set (which was used to design them) but only 10 of 25 on the fresh set (68% accuracy, one false heavy). A classifier on the existing embedding scored 94% on the fresh prompts, but run on a random sample of 4,000 real Quora questions it would have sent about 30% of them to the heavy model (the keyword patterns, tested on a separate sample of 20,000 real Quora questions, send 0.58%), because the simple training prompts were easier than real traffic; it was not adopted. These prompt sets are small and AI-written. **Lesson:** a model that scores well on prompts you wrote can still fail on real traffic; check it on real data before trusting the number.
 
 ## Benchmark methodology and results
 
@@ -426,7 +436,19 @@ An offline evaluation of the cache decision and the router. It needs no model AP
 | Trap pairs, true hits | 101 of 120 | 103 of 120 |
 | Trap pairs, false hits | 11 of 100 | 11 of 100 |
 
-Without any guard, the trap pairs give 35 false hits out of 100, so the guards cut the traps by about two thirds. On general Quora questions, though, the guards are no better than a stricter threshold: no guards at threshold 0.910 gives 38.4% true and 5.5% false hits. The guards help against word-swap and negation traps; they do not replace a verification step. The 0.90 threshold was set as a conservative default before this sweep and is a reasonable trade-off, not a proven optimum (with guards, 0.85 doubles the Quora false-hit rate and 0.95 cuts trap true hits from 85.8% to 40.0%).
+What each guard did on Quora, among the 80,620 pairs with similarity of at least 0.90 (each guard counted on its own, so one pair can be rejected by several guards):
+
+| Guard | True pairs rejected (before / after fixes) | Wrong pairs stopped (before / after) |
+|---|---|---|
+| Time-sensitive bypass | 3,294 / 3,294 | 641 / 641 |
+| Numeric ID | 611 / 611 | 716 / 716 |
+| Session | 2,085 / 672 | 330 / 103 |
+| Country and state | 724 / 669 | 500 / 480 |
+| Antonym | 108 / 82 | 139 / 148 |
+| Negation prefix (219-prefix list) | 3,563 / 235 | 718 / 66 |
+| Order and negation | 2,357 / 2,357 | 947 / 947 |
+
+The fixes changed three of these: the session guard now treats years from 1900 to 2100 and HTTP status codes as public, and the antonym and negation-prefix guards match whole words. The negation-prefix guard still rejects more true pairs than wrong ones. Without any guard, the trap pairs give 35 false hits out of 100, so the guards cut the traps by about two thirds. On general Quora questions, though, the guards are no better than a stricter threshold: no guards at threshold 0.910 gives 38.4% true and 5.5% false hits. The guards help against word-swap and negation traps; they do not replace a verification step. The 0.90 threshold was set as a conservative default before this sweep and is a reasonable trade-off, not a proven optimum (with guards, 0.85 doubles the Quora false-hit rate and 0.95 cuts trap true hits from 85.8% to 40.0%).
 
 **Synthetic workloads** (300 queries each, 30 random streams, ± is the 95% range). Question popularity and the share of one-off questions are assumptions, so these are not measured traffic.
 
@@ -448,9 +470,9 @@ Semantic matching added only about 1 to 2 percentage points over exact matching.
 
 The two model routes received different prompts with very different answer lengths, so they are not a direct model comparison. One heavy request that timed out is excluded.
 
-**Lookup cost** (single-core cloud machine, up to 60,000 cached questions): a whole cache lookup took a median of 4.7 ms at 100 entries and 12.1 ms at 60,000 (p95 16.3 ms). A miss therefore adds roughly 5 to 12 ms to a model call of over a second.
+**Lookup cost** (single-core cloud machine, up to 60,000 cached questions): a whole cache lookup took a median of 4.7 ms at 100 entries and 12.1 ms at 60,000 (p95 16.3 ms). A miss therefore adds roughly 5 to 12 ms to a model call of over a second. A run to 100,000 entries failed because of an indexing error in the test script and was not repeated.
 
-**Limits.** Trap pairs, workload questions and router prompts are AI-written; the Quora labels are noisy; PAWS was not used; the router sets are small (see issue #21).
+**Limits.** The evaluation was run with AI assistance (see "AI assistance" above). Trap pairs, workload questions and router prompts are AI-written; the Quora labels are noisy; PAWS was not used; the router sets are small (see issue #21).
 
 ## Roadmap
 
@@ -477,7 +499,7 @@ The two model routes received different prompts with very different answer lengt
 - [x] Large offline evaluation (404,288 Quora pairs, 220 trap and paraphrase pairs, synthetic workloads) with confidence intervals; scripts in `benchmarks/`
 - [x] End-to-end latency distribution measured (about 50 runs per route)
 - [x] Fixed the three defects that evaluation found (duplicate function, substring matching in guards, years and HTTP codes treated as private IDs)
-- [ ] Live deployment against the fixed memory footprint — next step
+- [ ] Working deployment: an always-on instance with a persistent disk, or an external vector store plus a shared store for counters (the Render and Vercel attempts failed, see Deployment status)
 - [ ] Throttle failed auth attempts (logged today, not limited)
 - [ ] Make the older endpoint tests independent of the real `.env` (prerequisite for CI/CD)
 - [ ] Shared state store (e.g. Redis) for stats and rate-limit counters; ChromaDB is also embedded/single-instance, so multiple workers or instances are not supported yet
