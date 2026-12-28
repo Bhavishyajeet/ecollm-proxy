@@ -6,13 +6,13 @@
 
 optiQ LLM has been under development since April 2026. It was **not** made at a hackathon. A one-command demo script and a demo rehearsal were later prepared with the SYNAPSE hackathon (28 to 29 November 2026, Track 02: AI & Intelligent Automation) in mind.
 
-**Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by Nikhil Ghalawat, Mohit Singh and Khushi Gautam.
+**Credits.** The backend (the gateway, cache, guards and tests) was built by Bhavishyajeet Singla. The web user interface served at `/ui` was prepared by Nikhil Gahlawat, Mohit Singh and Khushi Gautam. The project was carried out under the mentorship of **Dr. Vijay Verma**.
 
-**What it is, in one line.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (about 0.02 s in our runs, against 1 to 13 s for a model call on a free tier), and local guards keep look-alike questions apart.
+**What it is, in one line.** It uses only hosted models and needs no model training. It adds one layer under any assistant through a single `/chat` endpoint. Repeated questions are answered locally (median 42.5 ms in our latency runs, against a median of 1.30 s on the standard model route and 5.08 s on the heavy route, about 50 runs each), and local guards keep look-alike questions apart.
 
 **Run the demo** (Git Bash, from `gateway/`): `bash demo.sh`. It starts the gateway with a demo rate limit, fills the cache with generic questions and opens the web interface.
 
-**What we measured:** 65 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the developers, not by independent users, rupee savings are simulated, and the 0.90 threshold was not tuned on a full benchmark. See the limitations below.
+**What we measured:** 75 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the developers, not by independent users, rupee savings are simulated, and the 0.90 threshold was not chosen from a held-out benchmark. A larger December 2026 offline evaluation (404,288 Quora question pairs plus 220 AI-written pairs) is summarised in "December 2026 evaluation" below. See the limitations below.
 
 An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
@@ -20,7 +20,7 @@ An intelligent token-compression and cost-optimization AI gateway, with three wa
 
 optiQ LLM sits between a client and an LLM provider (Groq, free tier). Before any query reaches the LLM, it passes through two cost-saving layers:
 
-1. **Semantic cache** — a local ChromaDB vector store checks whether a semantically similar question has been answered before. If so, the cached answer is returned instantly, with zero LLM cost. The cache includes four safeguards beyond raw similarity matching (see "Cache safety mechanisms" below): TTL-based expiry, a time-sensitive keyword bypass, a numeric entity-leak guard, and a curated category-mismatch guard.
+1. **Semantic cache** — a local ChromaDB vector store checks whether a semantically similar question has been answered before. If so, the cached answer is returned instantly, with zero LLM cost. The cache includes several safeguards beyond raw similarity matching (see "Cache safety mechanisms" below): TTL-based expiry, a time-sensitive keyword bypass, a numeric entity-leak guard with per-session isolation, and curated category, antonym, negation-prefix and order/negation guards.
 2. **Tiered routing** — on a cache miss, a lightweight heuristic decides whether the query needs a stronger reasoning model (code, math, long/complex prompts) or a standard one, and routes accordingly.
 
 The same gateway serves three different front doors:
@@ -79,25 +79,26 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 - **Time-sensitive keyword bypass**: prompts containing terms like "today," "current," "wait time," "status," or "deadline" skip the cache entirely, since their correct answer can change without the wording itself changing. Matched as whole words with a precompiled word-boundary regex (plus an optional plural suffix, so "statuses" and "deadlines" also match); an earlier raw-substring version had a real side effect, see issue #18.
 - **TTL (time-to-live) expiry**: every cached answer is timestamped; entries older than a configurable window (6 hours by default — a placeholder pending tuning against real-world usage patterns) are treated as stale and re-answered fresh.
-- **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents User A's answer about their specific application/account ID from being served to User B, who asked a structurally identical question with a different ID.
-- **Per-session isolation for identifier-bearing prompts**: if a prompt contains an ID-like token (and it matches the cached prompt's token), a cache hit is only allowed when the caller's `session_id` equals the one stored with the cached entry; a missing `session_id` never matches. Generic prompts with no identifier stay globally shared across sessions and clients, which is the whole cost-saving thesis.
-- **Category-mismatch guard**: a curated word-list check for commonly-confused proper nouns that carry no digits (so the numeric guard above can't catch them) — currently covering ~20 major countries and all Indian states/UTs. If the new and cached prompts reference *different* members of the same category (e.g. "capital of Punjab, **India**" vs "capital of Punjab, **Pakistan**"), the cache hit is rejected even at very high similarity (0.95 in the case that surfaced this bug).
+- **Numeric entity-leak guard**: before trusting a cache hit, both the new prompt and the originally cached prompt are scanned for ID-like tokens (a regex heuristic — 3+ digits, optionally mixed with letters). If either contains an identifier and they don't match exactly, the cache hit is rejected. This prevents User A's answer about their specific application/account ID from being served to User B, who asked a structurally identical question with a different ID. Years from 1900 to 2100, and 3-digit HTTP status codes written next to a word such as error, status or code, are *public* numbers: they must still match (a question about 429 never matches one about 500) but they do not tie the entry to one session (see issue #20).
+- **Per-session isolation for identifier-bearing prompts**: if a prompt contains an ID-like token (and it matches the cached prompt's token), a cache hit is only allowed when the caller's `session_id` equals the one stored with the cached entry; a missing `session_id` never matches. Generic prompts with no identifier stay globally shared across sessions and clients, which is the whole cost-saving thesis. Years and HTTP status codes count as generic here.
+- **Category-mismatch guard**: a curated word-list check for commonly-confused proper nouns that carry no digits (so the numeric guard above can't catch them) — currently covering ~20 major countries and all Indian states/UTs. Short names ("UK", "USA", "Goa") are matched as whole words only. If the new and cached prompts reference *different* members of the same category (e.g. "capital of Punjab, **India**" vs "capital of Punjab, **Pakistan**"), the cache hit is rejected even at very high similarity (0.95 in the case that surfaced this bug).
 
-- **Antonym-pair guard**: a curated list of 14 opposite pairs (largest/smallest, increase/decrease, open/closed, buy/sell, allowed/banned, mandatory/optional, free/paid, true/false, public/private, maximum/minimum, start/end, import/export and a few more). If one prompt contains one word of a pair and the other prompt contains the opposite, with neither containing both, the hit is rejected.
-- **Negation-prefix guard**: a regex finds words built from the prefixes `il`, `im`, `in`, `un`, `non` plus at least 3 letters (e.g. "illegal" → base "legal"). If one prompt contains the negated word and the other contains the bare base, the hit is rejected. A dedicated test checks that "India" is not misread as a negated word.
+- **Antonym-pair guard**: a curated list of 315 opposite pairs (largest/smallest, open/closed, buy/sell, allowed/banned, mandatory/optional, true/false, public/private, maximum/minimum, import/export and many more). If one prompt contains one word of a pair and the other prompt contains the opposite, with neither containing both, the hit is rejected. Words are matched as whole words with common endings allowed ("largest" matches "large", "increases" matches "increase"), so "no" no longer matches inside "know".
+- **Negation-prefix guard**: a regex finds words built from a list of 219 prefixes plus at least 3 letters (e.g. "illegal" gives base "legal"). The core negating prefixes are `il`, `im`, `in`, `un`, `non`, `ir`, `dis`, `mis` and `anti`; the list also contains many non-negating prefixes such as `re`, `pre` and `over`. If one prompt contains the negated word and the other contains the bare base as a whole word, the hit is rejected. A dedicated test checks that "India" is not misread as a negated word. On the Quora evaluation this guard rejects more true paraphrases than wrong pairs it stops (see issue #20).
+- **Order and negation guard**: rejects a hit when a negation or restriction word (not, no, never, without, only, except, none, neither, nor, and the common contractions) appears in only one prompt, or when the two prompts contain the same content words in a different order and both contain a relation word (is, than, before, from, to, versus). Example: "is a square a rectangle" versus "is a rectangle a square". This was the most effective guard against the trap pairs in the December evaluation.
 
-**Order of checks in `check_cache`**: time-sensitive keyword bypass → similarity threshold (0.90) → numeric-entity check → session check (identifier prompts only) → category mismatch → antonym mismatch → negation-prefix mismatch → TTL. The top 5 nearest candidates are inspected, not only the closest one, so a rejected duplicate does not hide a valid one behind it. Every guard can only turn a hit into a miss, never the reverse, so a guard bug costs money, not correctness.
+**Order of checks in `check_cache`**: time-sensitive keyword bypass → similarity threshold (0.90) → numeric-entity check → session check (private identifiers only) → category mismatch → antonym mismatch → negation-prefix mismatch → order/negation mismatch → TTL. The per-candidate checks live in one function, `_candidate_rejections`. The top 5 nearest candidates are inspected, not only the closest one, so a rejected duplicate does not hide a valid one behind it. Every guard can only turn a hit into a miss, never the reverse, so a guard bug costs money, not correctness.
 
 **Honest limitation, stated plainly rather than glossed over**: the category-mismatch guard is a curated list, not real Named Entity Recognition — it only catches confusions among terms explicitly included. Real gaps that remain open, found through direct testing, not left as a hidden assumption:
 - Countries/places outside the current list (e.g. two similarly-named smaller nations)
-- **Negation beyond prefixes** — the negation-prefix guard only sees words built from `il/im/in/un/non`. Standalone negation ("is X allowed" vs "is X **not** allowed", "no", "never") is not caught by any current mechanism.
-- **Antonyms outside the curated list** — the antonym guard only knows its 14 hard-coded pairs, and it matches raw substrings, so it can also reject unrelated prompts (e.g. "end" inside "friend"). That only causes a miss, never a wrong hit.
+- **Negation beyond the fixed word lists** — the order/negation guard knows a fixed list of negation and restriction words ("not", "no", "never", "without", "only" and so on) and the prefix guard knows a fixed prefix list. Negation expressed in other words is not caught.
+- **Antonyms outside the curated list** — the antonym guard only knows its 315 hard-coded pairs. In the December test, 14 of 26 antonym trap pairs used words that are not in the list (for example increase/decrease).
 - Confusable entities outside geography — company names, person names, product names
 - A production-grade fix for this class of problem needs either a real NER model or a verification step (e.g. asking the LLM itself whether two questions share the same answer before trusting a cache hit) — both larger undertakings than reasonable to fully close within this project's current scope. Documented here explicitly rather than silently patched category-by-category.
 
 ## Automated test suite
 
-65 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+75 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
@@ -108,6 +109,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 | Groq client (`llm_client.py`) | 2 | Async client, run via `pytest.mark.asyncio` — the real `.create()` call is mocked; `unittest.mock` auto-detects the target is async and substitutes an `AsyncMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
 | Order and negation guard (`cache.py`) | 11 | Pure function tests: reordered pairs ("a square is a rectangle"), negation words, and paraphrases that must still hit |
+| December 2026 fixes (`test_december_fixes.py`) | 10 | Pure function tests: whole-word country, antonym and negation matching, public years and HTTP codes, private identifiers still session-bound, router false positives ("class 12") |
 
 Run with:
 ```bash
@@ -229,11 +231,13 @@ ecollm-proxy/
 │   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, validation, error handling, financial analytics
 │   │   ├── auth.py           # API-key → client_id mapping, verify_api_key FastAPI dependency, failed-auth logging
 │   │   ├── embeddings.py     # fastembed (ONNX) wrapper around all-MiniLM-L6-v2
-│   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity guards
+│   │   ├── cache.py          # ChromaDB semantic cache + TTL, keyword bypass, entity and wording guards
 │   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
-│   │   └── router.py         # heuristic: does this prompt need the heavy model?
-│   ├── tests/                 # pytest suite — 65 tests across all modules above
-│   │   └── conftest.py       # autouse fixture: resets the rate limiter before every test
+│   │   ├── router.py         # keyword heuristic: does this prompt need the heavy model?
+│   │   └── seed.py           # fills the cache with generic questions for the demo
+│   ├── tests/                # pytest suite — 75 tests across all modules above
+│   │   ├── conftest.py       # autouse fixture: resets the rate limiter before every test
+│   │   └── test_december_fixes.py  # tests for the December 2026 fixes
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
@@ -242,13 +246,22 @@ ecollm-proxy/
 │   │   ├── run_benchmark.py  # runs the eval set through /chat, records results
 │   │   ├── results_run3_final.csv  # benchmark output used in the write-up
 │   │   └── archive/          # earlier runs, kept as evidence (run 1 predates the column fix)
+│   ├── bench/                # end-to-end latency benchmark (needs a Groq key): run_models.py, latency.csv, 4_latency.png
+│   ├── experiments/          # standalone scripts used to design fixes (excluded from pytest)
+│   │   ├── test_async_groq.py      # verifies AsyncGroq against the real API
+│   │   ├── test_limiter_order.py   # proves FastAPI runs Depends before slowapi's key_func
+│   │   ├── test_keyword_match.py   # designed the whole-word keyword fix before touching cache.py
+│   │   └── test_entity_similarity.py
 │   ├── dashboard.py          # Streamlit dashboard: live gateway stats + historical results
-│   ├── test_async_groq.py    # manual standalone script verifying AsyncGroq against the real API (excluded from pytest)
-│   ├── test_limiter_order.py # manual standalone script proving FastAPI runs Depends before slowapi's key_func (excluded from pytest)
-│   ├── test_keyword_match.py # manual standalone script used to design the whole-word keyword fix before touching cache.py (excluded from pytest)
+│   ├── demo.sh               # one-command demo start (Git Bash)
+│   ├── warmup.py, seed_prompts.txt, faq.md   # demo cache seeding and FAQ mode
 │   ├── .env.example
 │   ├── pytest.ini            # scopes test discovery to tests/, avoiding manual debug scripts
 │   └── requirements.txt
+│
+├── benchmarks/                # offline evaluation of cache and router (no API key needed), see benchmarks/README.md
+│   ├── out_before/, out_after/  # graphs and CSVs before and after the December fixes
+│   └── *.py, traps.csv        # scoring, workload, scaling and router scripts; 220 AI-written trap and paraphrase pairs
 │
 ├── assistant/                 # Bhavishya - rule-based voice/text assistant
 │   ├── bhavishya.py            # wake-word + typed commands, falls back to optiQ LLM
@@ -368,6 +381,10 @@ Documented here deliberately — these are genuine engineering findings, not jus
 
 **19. The wrong virtualenv was active, and `which python` did not reveal it.** The repo has two venvs (`ecollm-proxy/venv` at the root and `ecollm-proxy/gateway/venv`). In one session, `which python` looked plausible but the root venv was active, so installed packages appeared to be "missing". `python -c "import sys; print(sys.prefix)"` is the check that shows the environment actually in use. Also, `which pip` can resolve to the Windows Store stub, so `python -m pip` is used instead. **Lesson:** verify an environment with the interpreter's own answer (`sys.prefix`), not with the path of a shim on `PATH`.
 
+**20. Scoring the guards on 404,288 labelled question pairs found three defects the unit tests could not (fixed).** Unit tests only use examples the author thought of. Running the real guard code over the public Quora Question Pairs set, and counting for each guard how many true paraphrases it rejected against how many wrong pairs it stopped, exposed: (a) `_extract_confusable_terms` was defined twice in `cache.py`, and the second definition silently overrode the first, so the whole-word handling of short names ("UK", "USA", "Goa") never ran; (b) the antonym and negation-prefix guards matched raw substrings, the same flaw as issue #18 in another place; (c) years such as 2018 and HTTP status codes such as 429 counted as private identifiers, so identical questions from different users missed the cache, which pushed the developer-documentation workload below plain exact matching. After the fixes, true hits on the Quora pairs at threshold 0.90 rose from 35.04% to 37.77% while false hits rose from 5.18% to 5.48%, and the share of served hits that were wrong slipped from 20.2% to 19.9%. The fixes were chosen after seeing where the guards lost hits on Quora, so that gain is partly tuned to that set. **Lesson:** measure each guard's cost (true hits lost) as well as its benefit (wrong hits stopped), and measure it on data you did not write.
+
+**21. The router sent only a small share of complex prompts to the heavy model, and a classifier that looked better was worse.** On 48 AI-written complex prompts the keyword router chose the heavy model for 5 (10%); on 25 fresh prompts, 4 (16%). It also sent plain English such as "class 12" to the heavy model. Revised patterns reach 47 of 48 on the first set (which was used to design them) but only 10 of 25 on the fresh set (68% accuracy, one false heavy). A classifier on the existing embedding scored 94% on the fresh prompts, but run on 4,000 real Quora questions it would have sent about 30% of them to the heavy model (the patterns send 0.58%), because the simple training prompts were easier than real traffic; it was not adopted. These prompt sets are small and AI-written. **Lesson:** a model that scores well on prompts you wrote can still fail on real traffic; check it on real data before trusting the number.
+
 ## Benchmark methodology and results
 
 **Dataset:** `eval/eval_dataset.csv`, 47 hand-written prompts across three categories: factual Q&A paraphrase pairs (25), code/math prompts (8), and deceptively-similar-but-factually-different pairs (12) designed to probe false-positive cache risk.
@@ -387,11 +404,53 @@ Only 1 of 11 genuine paraphrase pairs cleared the 0.90 threshold. Lowering the t
 
 ### Routing accuracy
 
-Of 8 code/math prompts, 5 correctly routed to the heavy model; 3 (linked-list/stack prompts without explicit math/algorithm keywords) fell through to the standard model. **Lesson:** keyword/length heuristics catch prompts naming algorithms explicitly but miss conceptually complex prompts phrased in plain language.
+Of 8 code/math prompts, 5 correctly routed to the heavy model; 3 (linked-list/stack prompts without explicit math/algorithm keywords) fell through to the standard model. **Lesson:** keyword/length heuristics catch prompts naming algorithms explicitly but miss conceptually complex prompts phrased in plain language. A larger check in December 2026 (issue #21) found the same weakness and measured it.
 
 ### A note on cross-category cache hits during benchmarking
 
 Two rows in later categories registered as cache hits against near-duplicates asked earlier in the *same* run, despite belonging to a different intended test category. Not a bug — the cache has no concept of dataset category boundaries. **Lesson:** eval datasets need full-corpus awareness, not just adjacent-pair awareness.
+
+## December 2026 evaluation
+
+An offline evaluation of the cache decision and the router. It needs no model API key. Scripts, data and graphs are in `benchmarks/` (see `benchmarks/README.md`); the latency measurement is in `gateway/bench/`.
+
+**Data.** All 404,288 pairs of the public Quora Question Pairs set (labels are noisy), plus 220 AI-written pairs: 120 paraphrases and 100 look-alike traps (country and state swaps, antonyms, negation, word order, numbers and IDs, near-topic questions). The same embedding model and guard code as the gateway were used, and the scorer was checked to agree with `check_cache()` on every trap pair. A *true hit* is a same-answer pair served from the cache; a *false hit* is a different-answer pair served from it. Each pair was scored against a single cached entry, and cache expiry was not exercised.
+
+**Cache decision at threshold 0.90** (brackets: 95% confidence intervals)
+
+| Measure | Before fixes | After fixes |
+|---|---|---|
+| Quora, true hits (149,263 same-answer pairs) | 35.04% [34.80–35.28] | 37.77% [37.52–38.01] |
+| Quora, false hits (255,025 different pairs) | 5.18% [5.09–5.26] | 5.48% [5.39–5.57] |
+| Quora, wrong share of served hits | 20.2% | 19.9% |
+| Trap pairs, true hits | 101 of 120 | 103 of 120 |
+| Trap pairs, false hits | 11 of 100 | 11 of 100 |
+
+Without any guard, the trap pairs give 35 false hits out of 100, so the guards cut the traps by about two thirds. On general Quora questions, though, the guards are no better than a stricter threshold: no guards at threshold 0.910 gives 38.4% true and 5.5% false hits. The guards help against word-swap and negation traps; they do not replace a verification step. The 0.90 threshold was set as a conservative default before this sweep and is a reasonable trade-off, not a proven optimum (with guards, 0.85 doubles the Quora false-hit rate and 0.95 cuts trap true hits from 85.8% to 40.0%).
+
+**Synthetic workloads** (300 queries each, 30 random streams, ± is the 95% range). Question popularity and the share of one-off questions are assumptions, so these are not measured traffic.
+
+| Workload | Hit rate before | Hit rate after | Exact-match only |
+|---|---|---|---|
+| Course FAQ bot | 54.4% ± 0.9 | 54.4% ± 0.9 | 52.6% ± 0.9 |
+| Developer docs | 29.3% ± 1.0 | 31.5% ± 0.8 | 31.2% ± 0.8 |
+| General chat | 3.6% ± 0.4 | 3.7% ± 0.4 | 2.5% ± 0.4 |
+
+Semantic matching added only about 1 to 2 percentage points over exact matching. No wrong hits occurred in the FAQ and documentation streams (0 of 4,899 and 0 of 2,835 hits); general chat had 3 wrong among 334.
+
+**Latency, end to end through the gateway** (one Windows machine, one session, Groq free tier, `gateway/bench/`)
+
+| Path | Runs | p50 | p95 |
+|---|---|---|---|
+| Cache hit | 49 | 42.5 ms | 93.4 ms |
+| Standard route (gpt-oss-20b) | 50 | 1.30 s | 2.30 s |
+| Heavy route (gpt-oss-120b) | 49 | 5.08 s | 7.34 s |
+
+The two model routes received different prompts with very different answer lengths, so they are not a direct model comparison. One heavy request that timed out is excluded.
+
+**Lookup cost** (single-core cloud machine, up to 60,000 cached questions): a whole cache lookup took a median of 4.7 ms at 100 entries and 12.1 ms at 60,000 (p95 16.3 ms). A miss therefore adds roughly 5 to 12 ms to a model call of over a second.
+
+**Limits.** Trap pairs, workload questions and router prompts are AI-written; the Quora labels are noisy; PAWS was not used; the router sets are small (see issue #21).
 
 ## Roadmap
 
@@ -406,7 +465,7 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (65 tests, all mocked, covers every module)
+- [x] Automated pytest suite (75 tests, covers every module; the guard and router tests need no mocks)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
@@ -415,6 +474,9 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [x] Per-client rate limiting (limiter keyed on `client_id`; dependency-vs-limiter order proven with a standalone script; live-tested with two keys)
 - [x] Failed-auth logging (IP + key length only, covered by a `caplog` test)
 - [x] Automated test for per-client stats isolation
+- [x] Large offline evaluation (404,288 Quora pairs, 220 trap and paraphrase pairs, synthetic workloads) with confidence intervals; scripts in `benchmarks/`
+- [x] End-to-end latency distribution measured (about 50 runs per route)
+- [x] Fixed the three defects that evaluation found (duplicate function, substring matching in guards, years and HTTP codes treated as private IDs)
 - [ ] Live deployment against the fixed memory footprint — next step
 - [ ] Throttle failed auth attempts (logged today, not limited)
 - [ ] Make the older endpoint tests independent of the real `.env` (prerequisite for CI/CD)
@@ -423,7 +485,10 @@ Two rows in later categories registered as cache hits against near-duplicates as
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
 - [ ] Multilingual support — scoped, not yet built into the web UI
 - [x] Curated antonym-pair guard and negation-prefix guard
-- [ ] General (non-curated) negation/antonym protection, including standalone "not"/"no"
+- [ ] General (non-curated) negation/antonym protection (standalone "not"/"no" are covered by a fixed word list; paraphrased negation and antonyms outside the 315 pairs are not)
+- [ ] Verification step for borderline cache hits (similarity 0.85 to 0.92)
+- [ ] Labelled prompts from real use to train and test the router
+- [ ] Extend the antonym list (14 of 26 antonym trap pairs use words it lacks)
 - [x] Whole-word matching for the time-sensitive keyword bypass (word-boundary regex with optional plural suffix; "lives" remains an accepted false positive)
 - [x] Per-session cache isolation for identifier-bearing prompts (generic prompts intentionally stay globally shared)
 - [ ] Structured logging/observability (only `/stats` exists; no log files for post-hoc debugging; also needed to make per-client stats survive a server restart)
