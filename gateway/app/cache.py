@@ -19,6 +19,10 @@ CACHE_TTL_SECONDS = 21600  # 6 hours - placeholder, to be tuned against real usa
 # tie on similarity - only checking the top-1 result risks always landing on
 # a stale duplicate while a valid, fresher duplicate sits right behind it.
 CANDIDATE_POOL_SIZE = 5
+# Upper limit on stored answers. Without a limit the vector store grows forever, which slows
+# lookups and eventually fills the disk. When the limit is passed, the oldest entries are removed.
+MAX_CACHE_ENTRIES = int(os.getenv("MAX_CACHE_ENTRIES", "20000"))
+_EVICT_FRACTION = 0.05  # remove 5% extra when evicting, so the scan does not run on every store
 
 TIME_SENSITIVE_KEYWORDS = [
     # --- Original Keywords ---
@@ -435,51 +439,12 @@ _ANTONYM_PAIRS = [
     ("fearful", "fearless"),
 ]
 
-_NEGATION_PREFIXES = (
-    # --- Core Negation (Original Order) ---
-    "il", "im", "in", "un", "non",
-    "ir", "dis", "mis", "mal", "dys", "anti", "contra", "contro", "counter", "de",
+# Prefixes that really negate or reverse a word (legal -> illegal, happy -> unhappy).
+# An earlier list of 219 prefixes also held non-negating ones (re, pre, over, mid ...); on the
+# Quora evaluation that list rejected 3,563 true paraphrases to stop 718 wrong pairs.
+# Longest first, so "non" is tried before "in" and "un".
+_NEGATION_PREFIXES = ("anti", "non", "dis", "mis", "il", "im", "in", "ir", "un")
 
-    # --- Degree, Size, Scale & Intensity ---
-    "over", "under", "sub", "super", "supra", "infra",
-    "hyper", "hypo", "ultra", "extra", "mega", "giga", "tera", "peta", "exa",
-    "micro", "macro", "mini", "midi", "maxi", "nano", "pico", "femto",
-    "milli", "centi", "deci", "deca", "hecto", "kilo",
-    "arch", "uber", "out", "sur", "pan", "omni", "all",
-
-    # --- Time, Order & Repetition ---
-    "pre", "post", "ante", "fore", "mid", "after",
-    "re", "neo", "proto", "retro", "paleo", "archaeo", "ur", "ex",
-
-    # --- Number, Quantity & Multiplicity ---
-    "mono", "uni", "bi", "di", "du", "duo", "tri", "quad", "quadri", "tetra",
-    "penta", "quint", "hexa", "sex", "hepta", "sept", "octa", "octo",
-    "nona", "deca", "multi", "poly", "pluri", "myria", "semi", "hemi", "demi",
-
-    # --- Space, Position & Direction ---
-    "inter", "intra", "intro", "extro", "extra", "trans", "cis",
-    "para", "peri", "epi", "endo", "exo", "ecto", "meso", "meta",
-    "circum", "tele", "dia", "per", "pro", "sym", "syn", "com", "con", "co",
-    "up", "down", "back", "off", "on", "side", "cross", "by", "through",
-
-    # --- Identity, Sameness & Approximation ---
-    "pseudo", "quasi", "self", "auto", "iso", "homo", "hetero", "allo",
-    "ortho", "idios", "equi", "vice", "step", "half", "mock", "faux",
-
-    # --- Causation, Action & State Change ---
-    "en", "em", "be", "for", "with", "under", "over",
-
-    # --- Science, Tech & Domain Modifiers ---
-    "cyber", "crypto", "digi", "techno", "info", "net", "web", "cloud",
-    "bio", "geo", "eco", "enviro", "hydro", "aqua", "aero", "astro", "cosmo",
-    "thermo", "cryo", "pyro", "electro", "magneto", "photo", "opti", "audio",
-    "radio", "chemo", "physio", "neuro", "psycho", "socio", "ethno", "anthro",
-    "cardio", "derma", "gastro", "hemo", "immuno", "patho", "pharmaco", "toxico",
-    "bacterio", "viro", "myco", "pneumo", "osteo", "nephro", "hepato",
-    "chrono", "morpho", "phono", "biblio", "grapho", "logo", "lexico",
-    "econ", "fin", "agro", "petro", "hydro", "nucleo", "quantum", "nano",
-    "robo", "mecha", "moto", "auto", "avto", "heli", "veloci",
-)
 _PREFIX_PATTERN = re.compile(r"\b(" + "|".join(_NEGATION_PREFIXES) + r")([a-z]{3,})\b")
 _ORDER_STOP = {"a", "an", "the", "what", "whats", "is", "are", "was", "were", "of", "to",
                "in", "on", "do", "does", "did", "how", "why", "which", "who", "please",
@@ -683,3 +648,18 @@ def store_in_cache(prompt: str, answer: str, session_id: str = None):
             "session_id": session_id or "",
         }],
     )
+    _evict_if_needed()
+
+
+def _evict_if_needed() -> int:
+    """Remove the oldest entries once the cache holds more than MAX_CACHE_ENTRIES.
+    Returns how many entries were removed."""
+    count = _collection.count()
+    if count <= MAX_CACHE_ENTRIES:
+        return 0
+    stored = _collection.get(include=["metadatas"])
+    oldest_first = sorted(zip(stored["ids"], stored["metadatas"]), key=lambda item: item[1].get("created_at", 0))
+    remove = count - MAX_CACHE_ENTRIES + max(1, int(MAX_CACHE_ENTRIES * _EVICT_FRACTION))
+    ids = [entry_id for entry_id, _ in oldest_first[:remove]]
+    _collection.delete(ids=ids)
+    return len(ids)

@@ -11,6 +11,7 @@ Everything here runs **without a model API key**: it scores the repository's own
 | `analyze.py`, `compare.py` | threshold sweep, guard ablation, before/after table with confidence intervals |
 | `workload.py`, `workload_ci.py`, `sweep_workload.py`, `intents.py` | three synthetic 300-query workloads |
 | `scaling.py` | lookup time against cache size |
+| `serve_for_bench.py`, `concurrency_bench.py` | cache-hit latency and throughput with 1 to 100 simultaneous users (start the first, then run the second; no API key needed) |
 | `router_eval.py`, `router_eval_data.py`, `held_out.py` | routing accuracy on labelled prompts |
 
 `out_before/` holds results for the code before the December fixes, `out_after/` after them.

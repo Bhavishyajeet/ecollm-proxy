@@ -62,6 +62,7 @@ from app.cache import check_cache, store_in_cache
 def test_store_in_cache_calls_add_with_correct_data(mocker):
     mocker.patch("app.cache.embed_text", return_value=[0.1, 0.2, 0.3])
     mock_collection = mocker.patch("app.cache._collection")
+    mock_collection.count.return_value = 1   # well below MAX_CACHE_ENTRIES, so nothing is evicted
 
     store_in_cache("What is the capital of India?", "New Delhi")
 
