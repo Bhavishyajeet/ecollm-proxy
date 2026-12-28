@@ -14,7 +14,7 @@ optiQ LLM has been under development since April 2026. It was **not** made at a 
 
 **Run the demo** (Git Bash, from `gateway/`): `bash demo.sh`. It starts the gateway with a demo rate limit, fills the cache with generic questions and opens the web interface.
 
-**What we measured:** 75 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the developers, not by independent users, rupee savings are simulated, and the 0.90 threshold was not chosen from a held-out benchmark. A larger December 2026 offline evaluation (404,288 Quora question pairs plus 220 AI-written pairs) is summarised in "December 2026 evaluation" below. See the limitations below.
+**What we measured:** 81 automated tests; 11 of 13 rehearsal paraphrases answered from the cache; both look-alike traps ("Punjab, India" versus "Punjab, Pakistan", and "a square is a rectangle" versus "a rectangle is a square") kept out of the cache; 218.1 MB of memory at import. The rehearsal paraphrases were written by the developers, not by independent users, rupee savings are simulated, and the 0.90 threshold was not chosen from a held-out benchmark. A larger December 2026 offline evaluation (404,288 Quora question pairs plus 220 AI-written pairs) is summarised in "December 2026 evaluation" below. See the limitations below.
 
 An intelligent token-compression and cost-optimization AI gateway, with three ways in: a rule-based desktop voice assistant ("Bhavishya"), a browser-based web interface with voice support, and a live analytics dashboard. Built from scratch, entirely on free tiers, as a hands-on learning project.
 
@@ -86,8 +86,10 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 - **Category-mismatch guard**: a curated word-list check for commonly-confused proper nouns that carry no digits (so the numeric guard above can't catch them) — currently covering ~20 major countries and all Indian states/UTs. Short names ("UK", "USA", "Goa") are matched as whole words only. If the new and cached prompts reference *different* members of the same category (e.g. "capital of Punjab, **India**" vs "capital of Punjab, **Pakistan**"), the cache hit is rejected even at very high similarity (0.95 in the case that surfaced this bug).
 
 - **Antonym-pair guard**: a curated list of 315 opposite pairs (largest/smallest, open/closed, buy/sell, allowed/banned, mandatory/optional, true/false, public/private, maximum/minimum, import/export and many more). If one prompt contains one word of a pair and the other prompt contains the opposite, with neither containing both, the hit is rejected. Words are matched as whole words with common endings allowed ("largest" matches "large", "increases" matches "increase"), so "no" no longer matches inside "know".
-- **Negation-prefix guard**: a regex finds words built from a list of 219 prefixes plus at least 3 letters (e.g. "illegal" gives base "legal"). The core negating prefixes are `il`, `im`, `in`, `un`, `non`, `ir`, `dis`, `mis` and `anti`; the list also contains many non-negating prefixes such as `re`, `pre` and `over`. If one prompt contains the negated word and the other contains the bare base as a whole word, the hit is rejected. A dedicated test checks that "India" is not misread as a negated word. On the Quora evaluation this guard rejects more true paraphrases than wrong pairs it stops (see issue #20).
+- **Negation-prefix guard**: a regex finds words built from nine negating prefixes (`anti`, `non`, `dis`, `mis`, `il`, `im`, `in`, `ir`, `un`) plus at least 3 letters (e.g. "illegal" gives base "legal"). If one prompt contains the negated word and the other contains the bare base as a whole word, the hit is rejected. A dedicated test checks that "India" is not misread as a negated word. The list used to hold 219 prefixes, many of which negate nothing (`re`, `pre`, `over`, `mid`); on the Quora evaluation it rejected 3,563 true paraphrases to stop 718 wrong pairs, and after narrowing it rejects 80 to stop 54 (issue #20).
 - **Order and negation guard**: rejects a hit when a negation or restriction word (not, no, never, without, only, except, none, neither, nor, and the common contractions) appears in only one prompt, or when the two prompts contain the same content words in a different order and both contain a relation word (is, than, before, from, to, versus). Example: "is a square a rectangle" versus "is a rectangle a square". This was the most effective guard against the trap pairs in the December evaluation.
+
+- **Cache size cap**: the store keeps at most `MAX_CACHE_ENTRIES` answers (default 20,000, set in `.env`). When the limit is passed, the oldest entries are removed, plus 5% extra so the scan does not run on every store. Before this the cache grew without limit, which slows lookups and eventually fills the disk.
 
 **Order of checks in `check_cache`**: time-sensitive keyword bypass → similarity threshold (0.90) → numeric-entity check → session check (private identifiers only) → category mismatch → antonym mismatch → negation-prefix mismatch → order/negation mismatch → TTL. The per-candidate checks live in one function, `_candidate_rejections`. The top 5 nearest candidates are inspected, not only the closest one, so a rejected duplicate does not hide a valid one behind it. Every guard can only turn a hit into a miss, never the reverse, so a guard bug costs money, not correctness.
 
@@ -100,7 +102,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 
 ## Automated test suite
 
-75 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
+81 automated tests (`pytest`), covering every module in `gateway/app/`, all mocked — no live Groq calls, no real ChromaDB writes during test runs:
 
 | Area | Tests | Approach |
 |---|---|---|
@@ -111,6 +113,7 @@ Added iteratively, first after an external review (a friend's teacher + an AI cr
 | Groq client (`llm_client.py`) | 2 | Async client, run via `pytest.mark.asyncio` — the real `.create()` call is mocked; `unittest.mock` auto-detects the target is async and substitutes an `AsyncMock` |
 | Embeddings (`embeddings.py`) | 2 | Run against the real model — verifies output shape and that vectors are properly normalized |
 | Order and negation guard (`cache.py`) | 11 | Pure function tests: reordered pairs ("a square is a rectangle"), negation words, and paraphrases that must still hit |
+| Cache size cap and prefix list (`test_cache_limit_and_prefixes.py`) | 6 | Throwaway in-memory collection with a limit of 20: the store never exceeds it, the oldest entries go first, nothing is removed below the limit; the 9 negating prefixes still fire and `re`, `pre`, `over` no longer do |
 | December 2026 fixes (`test_december_fixes.py`) | 10 | Pure function tests: whole-word country, antonym and negation matching, public years and HTTP codes, private identifiers still session-bound, router false positives ("class 12") |
 
 Run with:
@@ -121,7 +124,7 @@ pytest -v
 
 **Real findings from building this suite:**
 - **Rate-limiter state leaks between tests.** slowapi's counters are in-process memory, and `/chat` allows 10 requests/minute per client. Most endpoint tests share one key, so a suite that grows past ~10 `/chat` calls would start failing with 429s for reasons unrelated to what each test checks. `tests/conftest.py` now has an autouse fixture calling `limiter.reset()` before every test. Before relying on it, `reset()` was verified with a standalone script: the 11th call returned 429, and the next call after `reset()` returned 200. Note: a single passing run does not prove the fixture is active (it would pass with or without it while the suite is small), so the fixture is a safety net rather than something a test currently depends on.
-- **The older endpoint tests still depend on a real `.env`.** `AUTH_HEADERS` hardcodes `testkey123`, which only exists because `API_KEYS_JSON` is set in the developer's local `.env`. On a clean machine or in CI the old endpoint tests would fail with 401 for the wrong reason. The newer tests avoid this by patching `app.auth.API_KEYS` with `patch.dict` and using unique client IDs. Migrating the older tests is an open item and a prerequisite for CI/CD.
+- **The older endpoint tests used to depend on a real `.env` (fixed).** `AUTH_HEADERS` hardcodes `testkey123`, which only existed because `API_KEYS_JSON` was set in the developer's local `.env`; on a clean machine the suite could not even import (the Groq client refused to start without a key). `tests/conftest.py` now sets test-only values for `API_KEYS_JSON` and `GROQ_API_KEY` before the app is imported. Verified by running the full suite in a fresh virtual environment with no `.env` file.
 - **Suite runtime varies a lot.** Measured runs ranged from 12.2s (first, cold run) to 0.5s (warm). Any single number quoted for the suite's speed is only meaningful with that cold/warm distinction attached.
 - Importing `cache.py` triggers real ChromaDB client creation and embedding model load at module level — even fully-mocked tests pay this cost once per test session (~20-90s before the ONNX switch below; a cleaner long-term fix would be lazy-loading these via dependency injection).
 - Pytest's default test discovery picked up root-level manual scripts (`groq_test.py`, etc.) that fire real, unmocked API calls at import time — these aren't test files, they're debug scripts left in the repo root. Fixed with a `pytest.ini` scoping discovery to `tests/` only.
@@ -228,6 +231,7 @@ A request with a wrong API key used to produce only a bare `401` line from uvico
 
 ```
 ecollm-proxy/
+├── .github/workflows/tests.yml  # runs the test suite on every push and pull request
 ├── gateway/                  # FastAPI cost-optimization gateway
 │   ├── app/
 │   │   ├── main.py           # /chat, /stats, /ui — routing, rate limiting, validation, error handling, financial analytics
@@ -237,9 +241,10 @@ ecollm-proxy/
 │   │   ├── llm_client.py     # Async Groq API client, standard/heavy model selection
 │   │   ├── router.py         # keyword heuristic: does this prompt need the heavy model?
 │   │   └── seed.py           # fills the cache with generic questions for the demo
-│   ├── tests/                # pytest suite — 75 tests across all modules above
+│   ├── tests/                # pytest suite — 81 tests across all modules above
 │   │   ├── conftest.py       # autouse fixture: resets the rate limiter before every test
-│   │   └── test_december_fixes.py  # tests for the December 2026 fixes
+│   │   ├── test_december_fixes.py  # tests for the December 2026 fixes
+│   │   └── test_cache_limit_and_prefixes.py  # cache size cap and narrowed prefix list
 │   ├── static/
 │   │   └── index.html        # end-user web UI, browser voice input/output, live cost dashboard
 │   ├── data/chroma_db/       # persisted vector store (gitignored)
@@ -450,7 +455,7 @@ What each guard did on Quora, among the 80,620 pairs with similarity of at least
 | Negation prefix (219-prefix list) | 3,563 / 235 | 718 / 66 |
 | Order and negation | 2,357 / 2,357 | 947 / 947 |
 
-The fixes changed three of these: the session guard now treats years from 1900 to 2100 and HTTP status codes as public, and the antonym and negation-prefix guards match whole words. The negation-prefix guard still rejects more true pairs than wrong ones. Without any guard, the trap pairs give 35 false hits out of 100, so the guards cut the traps by about two thirds. On general Quora questions, though, the guards are no better than a stricter threshold: no guards at threshold 0.910 gives 38.4% true and 5.5% false hits. The guards help against word-swap and negation traps; they do not replace a verification step. The 0.90 threshold was set as a conservative default before this sweep and is a reasonable trade-off, not a proven optimum (with guards, 0.85 doubles the Quora false-hit rate and 0.95 cuts trap true hits from 85.8% to 40.0%).
+The fixes changed three of these: the session guard now treats years from 1900 to 2100 and HTTP status codes as public, and the antonym and negation-prefix guards match whole words. The negation-prefix guard still rejected more true pairs than wrong ones, so its list was then cut from 219 prefixes to the 9 negating ones: it now rejects 80 true pairs and stops 54 wrong ones, and Quora true hits moved from 37.77% to 37.85% (+116 pairs, within the confidence interval) with 8 more wrong hits (5.48% false hits either way). The trap-pair results did not change. This is a cleaner guard, not a large gain. Without any guard, the trap pairs give 35 false hits out of 100, so the guards cut the traps by about two thirds. On general Quora questions, though, the guards are no better than a stricter threshold: no guards at threshold 0.910 gives 38.4% true and 5.5% false hits. The guards help against word-swap and negation traps; they do not replace a verification step. The 0.90 threshold was set as a conservative default before this sweep and is a reasonable trade-off, not a proven optimum (with guards, 0.85 doubles the Quora false-hit rate and 0.95 cuts trap true hits from 85.8% to 40.0%).
 
 **Synthetic workloads** (300 queries each, 30 random streams, ± is the 95% range). Question popularity and the share of one-off questions are assumptions, so these are not measured traffic.
 
@@ -474,6 +479,17 @@ The two model routes received different prompts with very different answer lengt
 
 **Lookup cost** (single-core cloud machine, up to 60,000 cached questions): a whole cache lookup took a median of 4.7 ms at 100 entries and 12.1 ms at 60,000 (p95 16.3 ms). A miss therefore adds roughly 5 to 12 ms to a model call of over a second. A run to 100,000 entries failed because of an indexing error in the test script and was not repeated.
 
+**Many simultaneous users, cache hits only** (single-core cloud machine, client and server sharing that one core, 600 requests per level, 300 cached entries, no errors; `benchmarks/concurrency_bench.py`)
+
+| Users | p50 | p95 | p99 | Requests per second |
+|---|---|---|---|---|
+| 1 | 10.3 ms | 12.6 ms | 13.4 ms | 95.3 |
+| 10 | 101.7 ms | 118.4 ms | 147.6 ms | 97.9 |
+| 50 | 518.5 ms | 565.4 ms | 631.5 ms | 95.4 |
+| 100 | 1,047.6 ms | 1,361.5 ms | 1,547.0 ms | 88.3 |
+
+Throughput stays near 95 requests per second while latency grows with the number of users. The cache lookup (embedding plus vector search, about 10 ms of CPU) runs inside the async request handler, so requests queue behind each other. This is a limit of the single-process design. Whether moving the lookup to a worker thread helps on a multi-core machine has not been tested. These absolute times are for the cloud machine, not the machine used for the latency table above.
+
 **Limits.** The evaluation was run with AI assistance (see "AI assistance" above). Trap pairs, workload questions and router prompts are AI-written; the Quora labels are noisy; PAWS was not used; the router sets are small (see issue #21).
 
 ## Roadmap
@@ -489,7 +505,7 @@ The two model routes received different prompts with very different answer lengt
 - [x] TTL-based cache expiry and time-sensitive keyword bypass
 - [x] Numeric entity-leak guard (mismatched ID numbers)
 - [x] Category-mismatch guard (mismatched countries/states, e.g. India vs Pakistan)
-- [x] Automated pytest suite (75 tests, covers every module; the guard and router tests need no mocks)
+- [x] Automated pytest suite (81 tests, covers every module; the guard and router tests need no mocks)
 - [x] Groq API failure handling (rate limit, timeout, connection, auth, server errors → mapped HTTP statuses)
 - [x] Input validation (empty, whitespace-only, oversized prompts)
 - [x] Free-tier memory fix (PyTorch → ONNX embedding runtime, 218.1 MB measured)
@@ -503,7 +519,7 @@ The two model routes received different prompts with very different answer lengt
 - [x] Fixed the three defects that evaluation found (duplicate function, substring matching in guards, years and HTTP codes treated as private IDs)
 - [ ] Working deployment: an always-on instance with a persistent disk, or an external vector store plus a shared store for counters (the Render and Vercel attempts failed, see Deployment status)
 - [ ] Throttle failed auth attempts (logged today, not limited)
-- [ ] Make the older endpoint tests independent of the real `.env` (prerequisite for CI/CD)
+- [x] Older endpoint tests independent of the real `.env` (test-only keys set in `tests/conftest.py`)
 - [ ] Shared state store (e.g. Redis) for stats and rate-limit counters; ChromaDB is also embedded/single-instance, so multiple workers or instances are not supported yet
 - [ ] LLMLingua prompt compression (Phase 2)
 - [ ] Per-category TTL tuning (currently one global 6-hour value)
@@ -519,7 +535,10 @@ The two model routes received different prompts with very different answer lengt
 - [ ] Admin/all-clients stats view (the `global` bucket already exists internally, not yet exposed via any endpoint)
 - [ ] Real API-key issuance/rotation/revocation flow (currently a flat list in `.env`)
 - [ ] Consistent type hints across files
-- [ ] CI/CD (GitHub Actions running tests on push)
+- [x] GitHub Actions workflow runs the tests on every push and pull request (`.github/workflows/tests.yml`; its first run on GitHub is still to be confirmed)
+- [x] Cache size cap with oldest-first eviction (`MAX_CACHE_ENTRIES`)
+- [x] Cache-hit concurrency test (1 to 100 users)
+- [ ] Faster cache lookup under many users (move the lookup off the event loop, or add workers once state is shared)
 - [ ] API versioning (`/v1/chat`)
 
 ## Notes on cost claims

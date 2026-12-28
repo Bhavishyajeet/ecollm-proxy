@@ -16,3 +16,4 @@ test_chroma_db/
 # benchmark intermediates (re-created by the scripts)
 benchmarks/emb/
 benchmarks/scores_*.npz
+benchmarks/bench_prompts.json
